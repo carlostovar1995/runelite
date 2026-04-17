@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Countertop draft beer for people who love hosting. Bar-quality pours at home."
+    />
+    <title>PerfectDraft — Home bar, perfected</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header" data-header>
+      <div class="container header__inner">
+        <a class="logo" href="#">
+          <span class="logo__mark" aria-hidden="true"></span>
+          <span class="logo__text">PerfectDraft</span>
+        </a>
+
+        <nav class="nav" aria-label="Primary">
+          <button
+            class="nav__toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="nav-panel"
+            data-nav-toggle
+          >
+            <span class="nav__toggle-line" aria-hidden="true"></span>
+            <span class="nav__toggle-line" aria-hidden="true"></span>
+            <span class="nav__toggle-line" aria-hidden="true"></span>
+            <span class="visually-hidden">Menu</span>
+          </button>
+          <div class="nav__panel" id="nav-panel" data-nav-panel>
+            <ul class="nav__list">
+              <li><a href="#machine">Machine</a></li>
+              <li><a href="#kegs">Kegs</a></li>
+              <li><a href="#hosting">Hosting</a></li>
+              <li><a href="#faq">FAQ</a></li>
+            </ul>
+            <div class="nav__cta">
+              <a class="btn btn--ghost" href="#support">Support</a>
+              <a class="btn btn--primary" href="#shop">Shop kegs</a>
+            </div>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero__media" aria-hidden="true">
+          <video
+            class="hero__video"
+            src="assets/hero-bg.mp4"
+            autoplay
+            muted
+            loop
+            playsinline
+            webkit-playsinline
+            preload="auto"
+          ></video>
+          <div class="hero__video-scrim"></div>
+        </div>
+        <div class="container hero__shell">
+          <div class="hero__panel">
+            <div class="hero__main">
+              <div class="hero__copy">
+                <p class="eyebrow">For hosts who pour generously</p>
+                <h1 id="hero-title" class="hero__title">
+                  The countertop draft built for <em>gatherings</em>
+                </h1>
+                <p class="hero__lede">
+                  Chill, tap, and serve brewery-fresh pints without the fuss—so
+                  you stay with your guests, not stuck behind bottles and ice runs.
+                </p>
+                <div class="hero__actions">
+                  <a class="btn btn--primary btn--lg" href="#shop">Explore kegs</a>
+                  <a class="btn btn--outline btn--lg hero__btn-outline" href="#machine"
+                    >See the machine</a>
+                </div>
+              </div>
+              <div class="hero__visual">
+                <figure class="hero__card">
+                  <div class="hero__card-media">
+                    <img
+                      class="hero__card-img"
+                      src="assets/pd-machine.png"
+                      alt="PerfectDraft Pro countertop beer dispenser with tap and digital display"
+                      width="900"
+                      height="1125"
+                      loading="eager"
+                      decoding="async"
+                    />
+                  </div>
+                  <figcaption class="hero__caption">
+                    <span class="hero__caption-kicker">Tonight’s pour</span>
+                    <span class="hero__caption-title">Golden, crisp, ice-cold</span>
+                    <p class="hero__inline-features">
+                      Designed for countertops · No CO₂ setup · Swap kegs in about a
+                      minute · LED freshness &amp; level at a glance
+                    </p>
+                  </figcaption>
+                </figure>
+              </div>
+            </div>
+            <dl class="hero__stats">
+              <div>
+                <dt class="hero__stat-value">12+</dt>
+                <dd class="hero__stat-label">pints per keg</dd>
+              </div>
+              <div>
+                <dt class="hero__stat-value">30</dt>
+                <dd class="hero__stat-label">days fresh after tap</dd>
+              </div>
+              <div>
+                <dt class="hero__stat-value">32°–54°F</dt>
+                <dd class="hero__stat-label">precise chill control</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="machine"
+        class="section section--machine"
+        aria-labelledby="machine-title"
+      >
+        <div class="machine-hero">
+          <div class="container machine-hero__grid">
+            <figure class="machine-hero__figure">
+              <div class="machine-hero__img-wrap">
+                <img
+                  class="machine-hero__img"
+                  src="assets/pd-machine.png"
+                  alt="PerfectDraft countertop draft machine with tap and digital display"
+                  width="900"
+                  height="1125"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <figcaption class="machine-hero__caption">
+                <span class="machine-hero__caption-led" aria-hidden="true"></span>
+                <span class="machine-hero__caption-text"
+                  >LED freshness &amp; temperature at a glance</span
+                >
+              </figcaption>
+            </figure>
+
+            <div class="machine-hero__copy">
+              <p class="eyebrow eyebrow--muted">The machine</p>
+              <h2 id="machine-title" class="machine-hero__title">
+                PerfectDraft <em>Machine</em>
+              </h2>
+              <p class="machine-hero__reviews">
+                <span class="machine-hero__stars" aria-hidden="true">★★★★★</span>
+                <span>Over 5,000 reviews</span>
+              </p>
+
+              <div class="machine-hero__price-block">
+                <p class="machine-hero__price">
+                  <span class="machine-hero__price-current">$299.00</span>
+                  <span class="machine-hero__price-was">$399.00</span>
+                </p>
+                <p class="machine-hero__finance">
+                  <strong>$74.75</strong> every 2 weeks for 8 weeks · 0% interest · $0 due
+                  today
+                </p>
+              </div>
+
+              <ul class="machine-hero__bullets">
+                <li>Bar-quality draft beer at home</li>
+                <li>Set the temperature of your beer (32°–54°F)</li>
+                <li>Brewery-fresh beer for 30 days after tapping</li>
+              </ul>
+
+              <div class="machine-hero__badges">
+                <span class="machine-badge">1-year warranty</span>
+                <span class="machine-badge">Money-back guarantee</span>
+              </div>
+
+              <div class="machine-hero__actions">
+                <a class="btn btn--primary btn--lg" href="#shop">Shop compatible kegs</a>
+                <a class="btn btn--outline btn--lg" href="#support">Questions? Get support</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="container machine-features">
+          <div class="section__head section__head--left">
+            <p class="eyebrow">Why hosts choose it</p>
+            <h3 class="section__title">Built for the perfect pour</h3>
+            <p class="section__subtitle section__subtitle--left">
+              Smart Pour, app-connected convenience, and chill you can dial in—so
+              every glass feels like the first round of the night.
+            </p>
+          </div>
+          <div class="machine-feature-grid">
+            <article class="machine-feature-card">
+              <h4 class="machine-feature-card__title">App control</h4>
+              <p class="machine-feature-card__text">
+                Manage temperature from the PerfectDraft app, monitor freshness and
+                keg level, get notifications, and pick up performance updates over
+                the air.
+              </p>
+            </article>
+            <article class="machine-feature-card">
+              <h4 class="machine-feature-card__title">Perfect pour</h4>
+              <p class="machine-feature-card__text">
+                Smart Pour technology helps you pull a consistent collar and clean
+                glass—pour after pour—without the guesswork.
+              </p>
+            </article>
+            <article class="machine-feature-card">
+              <h4 class="machine-feature-card__title">Variable temperature</h4>
+              <p class="machine-feature-card__text">
+                Dial in your chill from 32°F to 54°F. The display shows live
+                temperature so you know your beer is ready when you are.
+              </p>
+            </article>
+          </div>
+        </div>
+
+        <div class="machine-panel">
+          <div class="container machine-panel__grid">
+            <div class="machine-panel__stat">
+              <span class="machine-panel__label">Recommended serve</span>
+              <span class="machine-panel__value">37°F</span>
+              <span class="machine-panel__hint"
+                >A sweet spot for many lagers &amp; pilsners</span
+              >
+            </div>
+            <div class="machine-panel__stat machine-panel__stat--dim">
+              <span class="machine-panel__label">Footprint (US model)</span>
+              <span class="machine-panel__value machine-panel__value--sm"
+                >11.5″ × 20.3″ × 17.5″</span
+              >
+              <span class="machine-panel__hint"
+                >Length × depth × height — fits most countertops</span
+              >
+            </div>
+          </div>
+        </div>
+
+        <div class="container machine-steps">
+          <div class="section__head section__head--left">
+            <p class="eyebrow">How it fits your night</p>
+            <h3 class="section__title">Set up. Chill. Pour.</h3>
+          </div>
+          <ol class="machine-step-list">
+            <li>
+              <span class="machine-step-list__num">1</span>
+              <div>
+                <h4 class="machine-step-list__title">Place &amp; plug in</h4>
+                <p class="machine-step-list__text">
+                  Position on a stable surface, connect power, and give it room to
+                  breathe—no CO₂ tanks or extra hardware.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="machine-step-list__num">2</span>
+              <div>
+                <h4 class="machine-step-list__title">Drop in a keg</h4>
+                <p class="machine-step-list__text">
+                  Snap in a compatible 6L keg and fresh line (similar to a coffee
+                  pod), then set your target temperature.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="machine-step-list__num">3</span>
+              <div>
+                <h4 class="machine-step-list__title">Pull the tap</h4>
+                <p class="machine-step-list__text">
+                  When the display says you’re in range, pour pints with confidence—
+                  freshness and level stay on screen.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section id="hosting" class="section section--warm">
+        <div class="container">
+          <div class="section__head">
+            <p class="eyebrow">Built for hosting</p>
+            <h2 class="section__title">Less logistics. More “cheers.”</h2>
+            <p class="section__subtitle">
+              The best parties feel easy. Draft at home keeps glasses full,
+              lines short, and the vibe centered where it belongs—around your table.
+            </p>
+          </div>
+          <div class="cards cards--3">
+            <article class="card">
+              <h3 class="card__title">Set the table once</h3>
+              <p class="card__text">
+                One tap, many rounds—ideal for game nights, cookouts, and
+                low-key weekends with friends.
+              </p>
+            </article>
+            <article class="card">
+              <h3 class="card__title">Pour quality, not performance</h3>
+              <p class="card__text">
+                Consistent temperature and carbonation help every guest get the
+                same great glass.
+              </p>
+            </article>
+            <article class="card">
+              <h3 class="card__title">Swap when the mood shifts</h3>
+              <p class="card__text">
+                Change kegs quickly when you want a crisp lager, hazy IPA, or
+                something easy-drinking for a crowd.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="kegs" class="section">
+        <div class="container">
+          <div class="section__head section__head--row">
+            <div>
+              <p class="eyebrow">Keg lineup</p>
+              <h2 class="section__title">Find your house favorite</h2>
+            </div>
+            <p class="section__subtitle section__subtitle--narrow">
+              Premium brands in a proprietary 6L format—made to fit your machine
+              and keep pours tasting brewery-close.
+            </p>
+          </div>
+          <div class="product-grid" id="shop">
+            <article class="product">
+              <div class="product__swatch" style="--swatch: #c2410c" aria-hidden="true"></div>
+              <h3 class="product__name">Amber lager</h3>
+              <p class="product__meta">Balanced · crowd-pleasing</p>
+              <p class="product__price">From $32.99</p>
+              <a class="btn btn--secondary btn--block" href="#">Add to cart</a>
+            </article>
+            <article class="product">
+              <div class="product__swatch" style="--swatch: #ca8a04" aria-hidden="true"></div>
+              <h3 class="product__name">Bright wheat</h3>
+              <p class="product__meta">Easy · sessionable</p>
+              <p class="product__price">From $33.99</p>
+              <a class="btn btn--secondary btn--block" href="#">Add to cart</a>
+            </article>
+            <article class="product">
+              <div class="product__swatch" style="--swatch: #4d7c0f" aria-hidden="true"></div>
+              <h3 class="product__name">Hoppy IPA</h3>
+              <p class="product__meta">Aromatic · bold</p>
+              <p class="product__price">From $36.99</p>
+              <a class="btn btn--secondary btn--block" href="#">Add to cart</a>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="quote" aria-labelledby="quote-title">
+        <div class="container quote__inner">
+          <blockquote class="quote__text" id="quote-title">
+            “We used to prep three coolers. Now we pour pints like it’s
+            nothing—and people actually stay in the same room.”
+          </blockquote>
+          <p class="quote__byline">— Hosting concept, demo copy</p>
+        </div>
+      </section>
+
+      <section id="faq" class="section section--faq">
+        <div class="container narrow">
+          <div class="section__head">
+            <p class="eyebrow">FAQ</p>
+            <h2 class="section__title">Quick answers</h2>
+          </div>
+          <div class="faq" data-accordion>
+            <details class="faq__item" open>
+              <summary>What is PerfectDraft?</summary>
+              <p>
+                A premium countertop draft system that chills a 6L keg and
+                serves bar-style pours at home—without a separate CO₂ setup.
+              </p>
+            </details>
+            <details class="faq__item">
+              <summary>How long does beer stay fresh?</summary>
+              <p>
+                After tapping, many kegs stay fresh for up to 30 days with proper
+                storage and the unit’s freshness tracking—check your keg label
+                and on-screen prompts.
+              </p>
+            </details>
+            <details class="faq__item">
+              <summary>Can I use other kegs?</summary>
+              <p>
+                The system is designed for compatible kegs that fit the unit.
+                Always follow manufacturer guidance for your model.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta-band" id="support">
+        <div class="container cta-band__inner">
+          <div>
+            <h2 class="cta-band__title">Ready when you are</h2>
+            <p class="cta-band__text">
+              Questions about setup, cleaning, or keg swaps—support is here for
+              hosts who want fewer surprises.
+            </p>
+          </div>
+          <div class="cta-band__actions">
+            <a class="btn btn--inverse btn--lg" href="#">Contact support</a>
+            <a class="btn btn--ghost-inverse btn--lg" href="#shop">Shop kegs</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer__grid">
+        <div>
+          <a class="logo logo--footer" href="#">
+            <span class="logo__mark" aria-hidden="true"></span>
+            <span class="logo__text">PerfectDraft</span>
+          </a>
+          <p class="footer__tagline">Fresh draft. Warm gatherings.</p>
+        </div>
+        <div class="footer__cols">
+          <div>
+            <h3 class="footer__heading">Shop</h3>
+            <ul class="footer__list">
+              <li><a href="#machine">Machine</a></li>
+              <li><a href="#kegs">Kegs</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="footer__heading">Help</h3>
+            <ul class="footer__list">
+              <li><a href="#faq">FAQ</a></li>
+              <li><a href="#support">Support</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="footer__heading">Legal</h3>
+            <ul class="footer__list">
+              <li><a href="#">Privacy</a></li>
+              <li><a href="#">Terms</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="container footer__bottom">
+        <p class="footer__note">
+          Concept homepage demo — not affiliated with Anheuser-Busch InBev. Drink responsibly.
+        </p>
+      </div>
+    </footer>
+
+    <script src="js/main.js" defer></script>
+  </body>
+</html>
