@@ -24,10 +24,12 @@
  */
 package net.runelite.client.plugins.tobhelper;
 
-/** Player combat style for Theatre of Blood Nylocas room (rock-paper-scissors vs crab types). */
+/** Which wave-room Nylocas style to prioritize (Ischyros / Toxobolos / Hagios). */
 public enum NylocasAttackRole
 {
 	OFF,
+	/** Highlight every wave-room style + Verzik Nylocas; no deprioritize or left-click priority. */
+	ALL,
 	MELEE,
 	RANGED,
 	MAGIC

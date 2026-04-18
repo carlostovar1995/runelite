@@ -28,7 +28,10 @@ import com.google.inject.Provides;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.NpcDespawned;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
@@ -41,7 +44,7 @@ import net.runelite.client.ui.overlay.OverlayManager;
  */
 @Slf4j
 @PluginDescriptor(
-	name = "Zulrah Helper",
+	name = "Zulrah Solver",
 	description = "Shows tiles for current and next Zulrah position with prayer hints",
 	tags = {"zulrah", "boss", "pvm", "overlay"},
 	enabledByDefault = true
@@ -61,6 +64,9 @@ public class ZulrahPlugin extends Plugin
 	private ZulrahOverlay overlay;
 
 	@Inject
+	private ZulrahInfoBox infoBox;
+
+	@Inject
 	private ZulrahDetector detector;
 
 	@Inject
@@ -69,9 +75,12 @@ public class ZulrahPlugin extends Plugin
 	@Override
 	protected void startUp() throws Exception
 	{
-		log.info("Zulrah Helper started!");
+		log.info("========================================");
+		log.info("Zulrah Solver ENABLED - Ready to log!");
+		log.info("========================================");
 		log.info("Detector initialized: {}", detector);
 		overlayManager.add(overlay);
+		overlayManager.add(infoBox);
 		eventBus.register(this);
 	}
 
@@ -80,6 +89,7 @@ public class ZulrahPlugin extends Plugin
 	{
 		log.info("Zulrah Helper stopped!");
 		overlayManager.remove(overlay);
+		overlayManager.remove(infoBox);
 		detector.reset();
 		eventBus.unregister(this);
 	}
@@ -87,11 +97,30 @@ public class ZulrahPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick tick)
 	{
-		log.info("Game tick firing");
 		detector.onGameTick();
 		if (detector.getZulrahNpc() != null)
 		{
 			log.info("Zulrah found at {}, form: {}", detector.getZulrahPosition(), detector.getCurrentForm());
+		}
+	}
+
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.LOGGING_IN)
+		{
+			log.info("Logged out - resetting detector state");
+			detector.reset();
+		}
+	}
+
+	@Subscribe
+	public void onNpcDespawned(NpcDespawned event)
+	{
+		if (detector.getZulrahNpc() == event.getNpc())
+		{
+			log.info("Zulrah killed - resetting detector state");
+			detector.reset();
 		}
 	}
 

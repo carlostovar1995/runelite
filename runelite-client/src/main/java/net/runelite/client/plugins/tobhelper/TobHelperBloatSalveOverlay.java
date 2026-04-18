@@ -67,29 +67,20 @@ class TobHelperBloatSalveOverlay extends Overlay
 
 		graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
-		String title = "No Salve amulet";
-		String subtitle = "Equip Salve (e) / (ei) for Bloat";
+		String text = "Equip Salve Amulet";
 
-		Font bold = new Font(Font.DIALOG, Font.BOLD, 15);
-		Font plain = new Font(Font.DIALOG, Font.PLAIN, 13);
-		graphics.setFont(bold);
-		int w1 = graphics.getFontMetrics().stringWidth(title);
-		graphics.setFont(plain);
-		int w2 = graphics.getFontMetrics().stringWidth(subtitle);
-		int boxW = Math.max(w1, w2) + PAD_X * 2;
+		Font font = new Font(Font.DIALOG, Font.BOLD, 15);
+		graphics.setFont(font);
+		FontMetrics fm = graphics.getFontMetrics();
+		int boxW = fm.stringWidth(text) + PAD_X * 2;
 
-		graphics.setFont(bold);
-		FontMetrics fmBold = graphics.getFontMetrics();
-		graphics.setFont(plain);
-		FontMetrics fmPlain = graphics.getFontMetrics();
-
-		int cx = client.getCanvasWidth() / 2;
-		int x = cx - boxW / 2;
+		// TOP_CENTER overlay: graphics origin is already the panel top-left (horizontally centered by OverlayRenderer).
+		// Do not use canvas width here — that double-centers and shifts the box to the right.
+		int x = 0;
 		int y = 6;
 
-		int baseline1 = y + PAD_Y + fmBold.getAscent();
-		int baseline2 = baseline1 + fmBold.getDescent() + 4 + fmPlain.getAscent();
-		int boxH = (baseline2 + fmPlain.getDescent() + PAD_Y) - y;
+		int baseline = y + PAD_Y + fm.getAscent();
+		int boxH = (baseline + fm.getDescent() + PAD_Y) - y;
 
 		Color bg = new Color(45, 18, 18, 230);
 		Color border = new Color(255, 140, 90, 255);
@@ -99,13 +90,8 @@ class TobHelperBloatSalveOverlay extends Overlay
 		graphics.setStroke(new BasicStroke(2f));
 		graphics.drawRoundRect(x, y, boxW, boxH, 10, 10);
 
-		graphics.setFont(bold);
 		graphics.setColor(new Color(255, 220, 200));
-		graphics.drawString(title, x + PAD_X, baseline1);
-
-		graphics.setFont(plain);
-		graphics.setColor(new Color(255, 200, 170));
-		graphics.drawString(subtitle, x + PAD_X, baseline2);
+		graphics.drawString(text, x + PAD_X, baseline);
 
 		return new Dimension(boxW, boxH + y);
 	}

@@ -55,4 +55,15 @@ public interface ZulrahConfig extends Config
 	{
 		return true;
 	}
+
+	@ConfigItem(
+		keyName = "showInfoBox",
+		name = "Show Info Box",
+		description = "Display the info box with zone, form, rotation, and phase",
+		position = 2
+	)
+	default boolean showInfoBox()
+	{
+		return true;
+	}
 }

@@ -29,7 +29,7 @@ import java.util.Map;
 import net.runelite.api.coords.WorldPoint;
 
 /**
- * Stores tile positions for all 4 Zulrah rotation patterns.
+ * Stores tile positions for all 4 Zulrah rotation patterns using relative offsets.
  */
 public class ZulrahRotations
 {
@@ -45,74 +45,77 @@ public class ZulrahRotations
 
 	static
 	{
+		// Tile marker positions are absolute world coordinates
+		// NPC detection uses relative offsets separately
+
 		// Rotation 1A
 		ROTATIONS.put(RotationType.ROTATION_1A, new WorldPoint[]{
-			new WorldPoint(2272, 3078, 0),  // Phase 0: Range START
-			new WorldPoint(2272, 3078, 0),  // Phase 1: Melee
-			new WorldPoint(2272, 3078, 0),  // Phase 2: Mage
-			new WorldPoint(2264, 3072, 0),  // Phase 3: Range NORTH
-			new WorldPoint(2264, 3072, 0),  // Phase 4: Melee
-			new WorldPoint(2268, 3069, 0),  // Phase 5: Mage EAST
-			new WorldPoint(2272, 3072, 0),  // Phase 6: Range NORTH
-			new WorldPoint(2272, 3072, 0),  // Phase 7: Mage NORTH
-			new WorldPoint(2264, 3072, 0),  // Phase 8: Range EAST
-			new WorldPoint(2272, 3078, 0),  // Phase 9: Melee
-			new WorldPoint(2272, 3078, 0)   // Phase 10: Jad
+			new WorldPoint(2272, 3078, 0),   // Phase 0: Range
+			new WorldPoint(2272, 3078, 0),   // Phase 1: Melee
+			new WorldPoint(2272, 3078, 0),   // Phase 2: Mage
+			new WorldPoint(2264, 3072, 0),   // Phase 3: Range
+			new WorldPoint(2264, 3072, 0),   // Phase 4: Melee
+			new WorldPoint(2268, 3069, 0),   // Phase 5: Mage
+			new WorldPoint(2272, 3072, 0),   // Phase 6: Range
+			new WorldPoint(2272, 3072, 0),   // Phase 7: Mage
+			new WorldPoint(2264, 3072, 0),   // Phase 8: Jad
+			new WorldPoint(2272, 3078, 0),   // Phase 9: Melee
+			new WorldPoint(2272, 3078, 0)    // Phase 10: Range
 		});
 
 		// Rotation 1B
 		ROTATIONS.put(RotationType.ROTATION_1B, new WorldPoint[]{
-			new WorldPoint(2272, 3078, 0),  // Phase 0: Range START
-			new WorldPoint(2272, 3078, 0),  // Phase 1: Melee
-			new WorldPoint(2272, 3078, 0),  // Phase 2: Mage
-			new WorldPoint(2264, 3072, 0),  // Phase 3: Range EAST
-			new WorldPoint(2264, 3072, 0),  // Phase 4: Mage NORTH
-			new WorldPoint(2264, 3072, 0),  // Phase 5: Melee
-			new WorldPoint(2268, 3069, 0),  // Phase 6: Range WEST
-			new WorldPoint(2264, 3072, 0),  // Phase 7: Mage NORTH
-			new WorldPoint(2264, 3072, 0),  // Phase 8: Range EAST
-			new WorldPoint(2272, 3078, 0),  // Phase 9: Melee
-			new WorldPoint(2272, 3078, 0)   // Phase 10: Jad
+			new WorldPoint(2272, 3078, 0),   // Phase 0: Range
+			new WorldPoint(2272, 3078, 0),   // Phase 1: Melee
+			new WorldPoint(2272, 3078, 0),   // Phase 2: Mage
+			new WorldPoint(2264, 3072, 0),   // Phase 3: Range
+			new WorldPoint(2264, 3072, 0),   // Phase 4: Mage
+			new WorldPoint(2264, 3072, 0),   // Phase 5: Melee
+			new WorldPoint(2268, 3069, 0),   // Phase 6: Range
+			new WorldPoint(2264, 3072, 0),   // Phase 7: Mage
+			new WorldPoint(2264, 3072, 0),   // Phase 8: Jad
+			new WorldPoint(2272, 3078, 0),   // Phase 9: Melee
+			new WorldPoint(2272, 3078, 0)    // Phase 10: Range
 		});
 
 		// Rotation 2 (SERP)
 		ROTATIONS.put(RotationType.ROTATION_2, new WorldPoint[]{
-			new WorldPoint(2272, 3078, 0),  // Phase 0: Range START
-			new WorldPoint(2272, 3078, 0),  // Phase 1: Range WEST
-			new WorldPoint(2272, 3072, 0),  // Phase 2: Melee
-			new WorldPoint(2268, 3069, 0),  // Phase 3: Mage EAST
-			new WorldPoint(2268, 3069, 0),  // Phase 4: Range NORTH
-			new WorldPoint(2268, 3069, 0),  // Phase 5: Mage WEST
-			new WorldPoint(2264, 3072, 0),  // Phase 6: Range
-			new WorldPoint(2264, 3072, 0),  // Phase 7: Range EAST
-			new WorldPoint(2264, 3072, 0),  // Phase 8: Mage
-			new WorldPoint(2264, 3072, 0),  // Phase 9: Range
-			new WorldPoint(2272, 3078, 0),  // Phase 10: Mage
-			new WorldPoint(2272, 3078, 0)   // Phase 11: Jad
+			new WorldPoint(2272, 3078, 0),   // Phase 0: Range
+			new WorldPoint(2272, 3078, 0),   // Phase 1: Range
+			new WorldPoint(2272, 3072, 0),   // Phase 2: Melee
+			new WorldPoint(2268, 3069, 0),   // Phase 3: Mage
+			new WorldPoint(2268, 3069, 0),   // Phase 4: Range
+			new WorldPoint(2268, 3069, 0),   // Phase 5: Mage
+			new WorldPoint(2264, 3072, 0),   // Phase 6: Range
+			new WorldPoint(2264, 3072, 0),   // Phase 7: Range
+			new WorldPoint(2272, 3072, 0),   // Phase 8: Mage
+			new WorldPoint(2272, 3072, 0),   // Phase 9: Jad
+			new WorldPoint(2272, 3078, 0),   // Phase 10: Mage
+			new WorldPoint(2272, 3078, 0)    // Phase 11: Range
 		});
 
 		// Rotation 3 (TANZ)
 		ROTATIONS.put(RotationType.ROTATION_3, new WorldPoint[]{
-			new WorldPoint(2272, 3078, 0),  // Phase 0: Range START
-			new WorldPoint(2272, 3078, 0),  // Phase 1: Mage WEST
-			new WorldPoint(2264, 3072, 0),  // Phase 2: Range NORTH
-			new WorldPoint(2264, 3072, 0),  // Phase 3: Mage EAST
-			new WorldPoint(2272, 3072, 0),  // Phase 4: Melee
-			new WorldPoint(2272, 3072, 0),  // Phase 5: Range WEST
-			new WorldPoint(2272, 3072, 0),  // Phase 6: Range NORTH
-			new WorldPoint(2264, 3072, 0),  // Phase 7: Mage EAST
-			new WorldPoint(2272, 3072, 0),  // Phase 8: Range
-			new WorldPoint(2272, 3072, 0),  // Phase 9: Mage
-			new WorldPoint(2264, 3072, 0),  // Phase 10: Range WEST
-			new WorldPoint(2272, 3078, 0),  // Phase 11: Mage
-			new WorldPoint(2272, 3078, 0)   // Phase 12: Jad
+			new WorldPoint(2272, 3078, 0),   // Phase 0: Range
+			new WorldPoint(2272, 3078, 0),   // Phase 1: Mage
+			new WorldPoint(2264, 3072, 0),   // Phase 2: Range
+			new WorldPoint(2264, 3072, 0),   // Phase 3: Mage
+			new WorldPoint(2272, 3072, 0),   // Phase 4: Melee
+			new WorldPoint(2272, 3072, 0),   // Phase 5: Range
+			new WorldPoint(2272, 3072, 0),   // Phase 6: Range
+			new WorldPoint(2264, 3072, 0),   // Phase 7: Mage
+			new WorldPoint(2272, 3072, 0),   // Phase 8: Range
+			new WorldPoint(2272, 3072, 0),   // Phase 9: Mage
+			new WorldPoint(2272, 3072, 0),   // Phase 10: Jad
+			new WorldPoint(2272, 3078, 0),   // Phase 11: Mage
+			new WorldPoint(2272, 3078, 0)    // Phase 12: Range
 		});
 	}
 
 	/**
-	 * Get the player tile position for a given rotation and phase.
+	 * Get the relative offset for a given rotation and phase.
 	 */
-	public static WorldPoint getTileForPhase(RotationType rotation, int phase)
+	public static WorldPoint getTileOffsetForPhase(RotationType rotation, int phase)
 	{
 		WorldPoint[] positions = ROTATIONS.get(rotation);
 		if (positions == null || phase < 0 || phase >= positions.length)
@@ -132,7 +135,6 @@ public class ZulrahRotations
 		switch (rotation)
 		{
 			case ROTATION_1A:
-			case ROTATION_1B:
 				return getPhaseAttack(phase, new ZulrahAttackType[]{
 					ZulrahAttackType.RANGE,  // 0
 					ZulrahAttackType.MELEE,  // 1
@@ -142,9 +144,23 @@ public class ZulrahRotations
 					ZulrahAttackType.MAGE,   // 5
 					ZulrahAttackType.RANGE,  // 6
 					ZulrahAttackType.MAGE,   // 7
-					ZulrahAttackType.RANGE,  // 8
+					ZulrahAttackType.JAD,    // 8
 					ZulrahAttackType.MELEE,  // 9
-					ZulrahAttackType.JAD     // 10
+					ZulrahAttackType.RANGE   // 10
+				});
+			case ROTATION_1B:
+				return getPhaseAttack(phase, new ZulrahAttackType[]{
+					ZulrahAttackType.RANGE,  // 0
+					ZulrahAttackType.MELEE,  // 1
+					ZulrahAttackType.MAGE,   // 2
+					ZulrahAttackType.RANGE,  // 3
+					ZulrahAttackType.MAGE,   // 4
+					ZulrahAttackType.MELEE,  // 5
+					ZulrahAttackType.RANGE,  // 6
+					ZulrahAttackType.MAGE,   // 7
+					ZulrahAttackType.JAD,    // 8
+					ZulrahAttackType.MELEE,  // 9
+					ZulrahAttackType.RANGE   // 10
 				});
 			case ROTATION_2:
 				return getPhaseAttack(phase, new ZulrahAttackType[]{
@@ -157,9 +173,9 @@ public class ZulrahRotations
 					ZulrahAttackType.RANGE,  // 6
 					ZulrahAttackType.RANGE,  // 7
 					ZulrahAttackType.MAGE,   // 8
-					ZulrahAttackType.RANGE,  // 9
+					ZulrahAttackType.JAD,    // 9
 					ZulrahAttackType.MAGE,   // 10
-					ZulrahAttackType.JAD     // 11
+					ZulrahAttackType.RANGE   // 11
 				});
 			case ROTATION_3:
 				return getPhaseAttack(phase, new ZulrahAttackType[]{
@@ -173,9 +189,9 @@ public class ZulrahRotations
 					ZulrahAttackType.MAGE,   // 7
 					ZulrahAttackType.RANGE,  // 8
 					ZulrahAttackType.MAGE,   // 9
-					ZulrahAttackType.RANGE,  // 10
+					ZulrahAttackType.JAD,    // 10
 					ZulrahAttackType.MAGE,   // 11
-					ZulrahAttackType.JAD     // 12
+					ZulrahAttackType.RANGE   // 12
 				});
 			default:
 				return null;

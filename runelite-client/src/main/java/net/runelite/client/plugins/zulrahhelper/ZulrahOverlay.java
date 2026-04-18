@@ -51,6 +51,7 @@ class ZulrahOverlay extends Overlay
 	private final ZulrahPlugin plugin;
 	private final ZulrahConfig config;
 	private final ZulrahDetector detector;
+	private ZulrahRotations.RotationType lastLoggedRotation;
 
 	@Inject
 	private ZulrahOverlay(Client client, ZulrahPlugin plugin, ZulrahConfig config, ZulrahDetector detector)
@@ -62,96 +63,194 @@ class ZulrahOverlay extends Overlay
 		this.plugin = plugin;
 		this.config = config;
 		this.detector = detector;
+		this.lastLoggedRotation = null;
 	}
 
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
-		if (!config.enabled())
+		try
 		{
-			return null;
-		}
-
-		Player player = client.getLocalPlayer();
-		if (player == null)
-		{
-			return null;
-		}
-
-		WorldView playerWorldView = player.getWorldView();
-
-		// Render player's current tile in green
-		LocalPoint playerLocation = player.getLocalLocation();
-		if (playerLocation != null)
-		{
-			Polygon poly = Perspective.getCanvasTilePoly(client, playerLocation);
-			if (poly != null)
+			if (!config.enabled())
 			{
-				OverlayUtil.renderPolygon(graphics, poly, ZulrahAttackType.RANGE.getColor());
+				return null;
 			}
-		}
 
-		// Determine which rotations to render
-		ZulrahRotations.RotationType[] rotationsToRender;
-		ZulrahRotations.RotationType detectedRotation = detector.getCurrentRotation();
-		if (detectedRotation != null)
-		{
-			// Rotation detected - render only that one
-			rotationsToRender = new ZulrahRotations.RotationType[]{detectedRotation};
-			log.info("Rendering detected rotation: {}", detectedRotation);
-		}
-		else
-		{
-			// Not detected yet - show all 4 for visualization
-			rotationsToRender = ZulrahRotations.getAllRotations();
-			log.info("Rotation not detected yet, showing all 4");
-		}
-
-		for (ZulrahRotations.RotationType rotationType : rotationsToRender)
-		{
-			int currentPhase = detector.getCurrentPhase();
-
-			// Only show current tile until rotation is detected (phase < 2)
-			// After detection, show current + next tile
-			int phaseStart = currentPhase;
-			int phaseEnd = (detector.getCurrentRotation() != null) ? currentPhase + 1 : currentPhase;
-
-			for (int phase = phaseStart; phase <= phaseEnd; phase++)
+			Player player = client.getLocalPlayer();
+			if (player == null)
 			{
-				WorldPoint phasePosition = ZulrahRotations.getTileForPhase(rotationType, phase);
-				if (phasePosition == null || phasePosition.getPlane() != playerWorldView.getPlane())
+				return null;
+			}
+
+			WorldView playerWorldView = player.getWorldView();
+
+			// Determine which rotations to render
+			ZulrahRotations.RotationType[] rotationsToRender;
+			ZulrahRotations.RotationType detectedRotation = detector.getCurrentRotation();
+			if (detectedRotation != lastLoggedRotation)
+			{
+				if (detectedRotation != null)
 				{
-					continue;
+					log.info("Rendering detected rotation: {}", detectedRotation);
+				}
+				else
+				{
+					log.info("Rotation not detected yet, showing all 4");
+				}
+				lastLoggedRotation = detectedRotation;
+			}
+
+			// Handle phases 1-2 before rotation is detected (1A/1B have identical tiles for these phases)
+			if (detectedRotation == null && detector.getCurrentPhase() >= 1 && detector.getCurrentPhase() <= 2)
+			{
+				int currentPhase = detector.getCurrentPhase();
+				WorldPoint tileCoord = new WorldPoint(2272, 3078, 0);
+
+				// Phase 1: Current = Melee (red), Next = Mage (blue) - both at same location, skip Current
+				if (currentPhase == 1)
+				{
+					renderTile(client, playerWorldView, graphics, tileCoord, ZulrahAttackType.MAGE, "Next");
+				}
+				// Phase 2: Current = Mage (blue), Next = Range (green) at different location
+				else if (currentPhase == 2)
+				{
+					renderTile(client, playerWorldView, graphics, tileCoord, ZulrahAttackType.MAGE, "Current");
+					renderTile(client, playerWorldView, graphics, new WorldPoint(2264, 3072, 0), ZulrahAttackType.RANGE, "Next");
 				}
 
-				// Get the attack type for this phase to determine color
-				ZulrahAttackType attackType = ZulrahRotations.getAttackTypeForPhase(rotationType, phase);
+				return null;
+			}
 
-				java.util.Collection<WorldPoint> localInstancePoints = WorldPoint.toLocalInstance(playerWorldView, phasePosition);
-				for (WorldPoint wp : localInstancePoints)
+			if (detectedRotation != null)
+			{
+				// Rotation detected - render only that one
+				rotationsToRender = new ZulrahRotations.RotationType[]{detectedRotation};
+			}
+			else
+			{
+				// Not detected yet - show all 4 for visualization
+				rotationsToRender = ZulrahRotations.getAllRotations();
+			}
+
+			for (ZulrahRotations.RotationType rotationType : rotationsToRender)
+			{
+				int currentPhase = detector.getCurrentPhase();
+
+				// Only show current tile until rotation is detected (phase < 2)
+				// After detection, show current + next tile
+				int phaseStart = currentPhase;
+				int phaseEnd = (detector.getCurrentRotation() != null) ? currentPhase + 1 : currentPhase;
+
+				// Debug logging for phase 3
+				if (currentPhase == 3)
 				{
-					LocalPoint tileLocal = LocalPoint.fromWorld(playerWorldView, wp);
-					if (tileLocal != null)
-					{
-						Polygon tilePoly = Perspective.getCanvasTilePoly(client, tileLocal);
-						if (tilePoly != null)
-						{
-							java.awt.Color tileColor = (attackType != null) ? attackType.getColor() : ZulrahAttackType.RANGE.getColor();
-							OverlayUtil.renderPolygon(graphics, tilePoly, tileColor);
+					log.info("Phase 3 rendering: rotationType={}, currentPhase={}, phaseStart={}, phaseEnd={}", rotationType, currentPhase, phaseStart, phaseEnd);
+				}
 
-							// Add text label
-							String label = (phase == currentPhase) ? "Current" : "Next";
-							Point textLocation = Perspective.getCanvasTextLocation(client, graphics, tileLocal, label, 0);
-							if (textLocation != null)
+				// Check if current and next tiles overlap
+				WorldPoint currentTile = ZulrahRotations.getTileOffsetForPhase(rotationType, currentPhase);
+				WorldPoint nextTile = (phaseEnd > currentPhase) ? ZulrahRotations.getTileOffsetForPhase(rotationType, currentPhase + 1) : null;
+				boolean tilesOverlap = (currentTile != null && nextTile != null && currentTile.equals(nextTile));
+
+				for (int phase = phaseStart; phase <= phaseEnd; phase++)
+				{
+					// Skip "Current" tile if it overlaps with "Next"
+					if (tilesOverlap && phase == currentPhase)
+					{
+						continue;
+					}
+
+					// Get relative offset from rotations
+					WorldPoint offset = ZulrahRotations.getTileOffsetForPhase(rotationType, phase);
+					if (offset == null)
+					{
+						continue;
+					}
+
+					// Debug logging for phase 3
+					if (currentPhase == 3 && (phase == 3 || phase == 4))
+					{
+						log.info("Phase 3: rotationType={}, phase={}, tile={}", rotationType, phase, offset);
+					}
+
+					// Tile coordinates are absolute world positions
+					if (offset.getPlane() != playerWorldView.getPlane())
+					{
+						continue;
+					}
+
+					// Get the attack type for this phase to determine color
+					ZulrahAttackType attackType = ZulrahRotations.getAttackTypeForPhase(rotationType, phase);
+
+					// For instanced content, convert to instance points first
+					java.util.Collection<WorldPoint> instancePoints = WorldPoint.toLocalInstance(playerWorldView, offset);
+					for (WorldPoint instancePoint : instancePoints)
+					{
+						LocalPoint tileLocal = LocalPoint.fromWorld(playerWorldView, instancePoint);
+						if (tileLocal != null)
+						{
+							Polygon tilePoly = Perspective.getCanvasTilePoly(client, tileLocal);
+							if (tilePoly != null)
 							{
-								OverlayUtil.renderTextLocation(graphics, textLocation, label, java.awt.Color.WHITE);
+								java.awt.Color tileColor = (attackType != null) ? attackType.getColor() : ZulrahAttackType.RANGE.getColor();
+								OverlayUtil.renderPolygon(graphics, tilePoly, tileColor);
+
+								// Add text label
+								String label = (phase == currentPhase) ? "Current" : "Next";
+								Point textLocation = Perspective.getCanvasTextLocation(client, graphics, tileLocal, label, 0);
+								if (textLocation != null)
+								{
+									OverlayUtil.renderTextLocation(graphics, textLocation, label, java.awt.Color.WHITE);
+								}
 							}
+							else
+							{
+								log.info("Tile poly is null for local point {}", tileLocal);
+							}
+						}
+						else
+						{
+							log.info("Tile local is null for instance point {}", instancePoint);
 						}
 					}
 				}
 			}
+
+			return null;
+		}
+		catch (Exception e)
+		{
+			log.error("Exception in ZulrahOverlay.render()", e);
+			return null;
+		}
+	}
+
+	private void renderTile(Client client, WorldView playerWorldView, Graphics2D graphics, WorldPoint tileCoord, ZulrahAttackType attackType, String label)
+	{
+		if (tileCoord.getPlane() != playerWorldView.getPlane())
+		{
+			return;
 		}
 
-		return null;
+		java.util.Collection<WorldPoint> instancePoints = WorldPoint.toLocalInstance(playerWorldView, tileCoord);
+		for (WorldPoint instancePoint : instancePoints)
+		{
+			LocalPoint tileLocal = LocalPoint.fromWorld(playerWorldView, instancePoint);
+			if (tileLocal != null)
+			{
+				Polygon tilePoly = Perspective.getCanvasTilePoly(client, tileLocal);
+				if (tilePoly != null)
+				{
+					java.awt.Color tileColor = (attackType != null) ? attackType.getColor() : ZulrahAttackType.RANGE.getColor();
+					OverlayUtil.renderPolygon(graphics, tilePoly, tileColor);
+
+					Point textLocation = Perspective.getCanvasTextLocation(client, graphics, tileLocal, label, 0);
+					if (textLocation != null)
+					{
+						OverlayUtil.renderTextLocation(graphics, textLocation, label, java.awt.Color.WHITE);
+					}
+				}
+			}
+		}
 	}
 }

@@ -58,7 +58,8 @@ public class ZulrahDetector
 	private ZulrahAttackType currentForm;
 
 	private ZulrahAttackType lastForm;
-	private WorldPoint lastZulrahPosition;
+	private WorldPoint lastPosition;
+	private WorldPoint firstPosition;
 	private int formChangeCount = 0;
 
 	@Inject
@@ -68,21 +69,15 @@ public class ZulrahDetector
 		this.currentRotation = null;
 	}
 
-	/**
-	 * Update detection each game tick.
-	 */
 	public void onGameTick()
 	{
 		findZulrah();
 		if (zulrahNpc != null)
 		{
-			updatePhase();
+			trackPhaseAndRotation();
 		}
 	}
 
-	/**
-	 * Determine which Zulrah form is currently active by checking loaded NPCs.
-	 */
 	private void findZulrah()
 	{
 		java.util.List<NPC> npcs = client.getNpcs();
@@ -93,26 +88,33 @@ public class ZulrahDetector
 			return;
 		}
 
-		// Check which Zulrah form ID is currently in the scene
 		for (NPC npc : npcs)
 		{
 			int id = npc.getId();
+			WorldPoint pos = npc.getWorldLocation();
+
 			if (id == ZULRAH_RANGE_ID)
 			{
 				currentForm = ZulrahAttackType.RANGE;
 				zulrahNpc = npc;
+				String zone = getZoneFromRelativePosition(pos);
+				log.info("[RANGE] ID: {} Position: {} Zone: {}", id, pos, zone);
 				return;
 			}
 			else if (id == ZULRAH_MAGE_ID)
 			{
 				currentForm = ZulrahAttackType.MAGE;
 				zulrahNpc = npc;
+				String zone = getZoneFromRelativePosition(pos);
+				log.info("[MAGE] ID: {} Position: {} Zone: {}", id, pos, zone);
 				return;
 			}
 			else if (id == ZULRAH_MELEE_ID)
 			{
 				currentForm = ZulrahAttackType.MELEE;
 				zulrahNpc = npc;
+				String zone = getZoneFromRelativePosition(pos);
+				log.info("[MELEE] ID: {} Position: {} Zone: {}", id, pos, zone);
 				return;
 			}
 		}
@@ -120,82 +122,119 @@ public class ZulrahDetector
 		zulrahNpc = null;
 	}
 
-	/**
-	 * Update the current phase and detect rotation if needed.
-	 */
-	private void updatePhase()
+	private void trackPhaseAndRotation()
 	{
-		if (currentRotation == null)
-		{
-			detectRotation();
-		}
-	}
-
-	/**
-	 * Attempt to identify which rotation is active by comparing Zulrah's position
-	 * and form against known phase positions.
-	 */
-	private void detectRotation()
-	{
-		WorldPoint currentPosition = (zulrahNpc != null) ? zulrahNpc.getWorldLocation() : null;
-		boolean positionChanged = lastZulrahPosition == null ||
-			(currentPosition != null && !currentPosition.equals(lastZulrahPosition));
+		WorldPoint currentPosition = zulrahNpc.getWorldLocation();
 		boolean formChanged = currentForm != null && currentForm != lastForm;
+		boolean positionChanged = lastPosition != null && !lastPosition.equals(currentPosition);
 
-		// Update position and form tracking
-		if (currentPosition != null)
+		// First spawn - initialise without advancing phase
+		if (lastForm == null && formChanged)
 		{
-			lastZulrahPosition = currentPosition;
+			lastForm = currentForm;
+			lastPosition = currentPosition;
+			String zone = getZoneFromRelativePosition(currentPosition);
+			log.info(">>> INITIAL FORM <<<: {} at {} | Phase: {}", currentForm, zone, currentPhase);
+			return;
 		}
 
-		// PRIMARY: Detect phase advances by POSITION CHANGE
-		// This works for all cases, including Range → Range at different location
-		if (positionChanged && lastZulrahPosition != null && lastForm != null)
+		// Advance phase on form change OR position change (but not both at once)
+		if (formChanged || positionChanged)
 		{
 			currentPhase++;
-			log.info("Zulrah moved, advancing to phase {}", currentPhase);
-		}
+			lastForm = currentForm;
+			lastPosition = currentPosition;
+			String zone = getZoneFromRelativePosition(currentPosition);
 
-		// SECONDARY: Detect form changes for rotation identification
-		if (formChanged)
-		{
-			if (lastForm == null)
+			if (formChanged)
 			{
-				// First form detection, just track it
-				lastForm = currentForm;
-				log.info("Initial form detected: {}", currentForm);
-				return;
+				formChangeCount++;
+				log.info(">>> FORM CHANGE <<<: {} at {} (spawn #{}, Phase: {})", currentForm, zone, formChangeCount, currentPhase);
+			}
+			else
+			{
+				log.info("*** POSITION CHANGE *** {} | Phase advanced to: {}", zone, currentPhase);
 			}
 
-			formChangeCount++;
-			lastForm = currentForm;
-			log.info("Zulrah form changed to: {} (change #{})", currentForm, formChangeCount);
-
-			// Detect rotation at phase 1 (second form change)
-			if (currentRotation == null && formChangeCount >= 2)
+			// Detect rotation at Phase 1
+			if (currentRotation == null && currentPhase == 1)
 			{
-				if (currentForm == ZulrahAttackType.MELEE)
-				{
-					currentRotation = ZulrahRotations.RotationType.ROTATION_1A;
-					log.info("Detected ROTATION_1A or 1B");
-				}
-				else if (currentForm == ZulrahAttackType.MAGE)
-				{
-					currentRotation = ZulrahRotations.RotationType.ROTATION_3;
-					log.info("Detected ROTATION_3 (TANZ)");
-				}
-				else if (currentForm == ZulrahAttackType.RANGE)
+				String zonePhase1 = getZoneFromRelativePosition(currentPosition);
+
+				if (currentForm == ZulrahAttackType.RANGE && "EAST".equals(zonePhase1))
 				{
 					currentRotation = ZulrahRotations.RotationType.ROTATION_2;
-					log.info("Detected ROTATION_2 (SERP)");
+					log.info("!!! ROTATION DETECTED: ROTATION_2 (SERP) - Range EAST !!!");
+				}
+				else if (currentForm == ZulrahAttackType.MAGE && "EAST".equals(zonePhase1))
+				{
+					currentRotation = ZulrahRotations.RotationType.ROTATION_3;
+					log.info("!!! ROTATION DETECTED: ROTATION_3 (TANZ) - Mage EAST !!!");
+				}
+				// If Melee MIDDLE, wait for Phase 3 to distinguish 1A vs 1B
+			}
+
+			// Detect 1A vs 1B at Phase 3
+			if (currentRotation == null && currentPhase == 3)
+			{
+				String zonePhase3 = getZoneFromRelativePosition(currentPosition);
+
+				if (currentForm == ZulrahAttackType.RANGE && "SOUTH".equals(zonePhase3))
+				{
+					currentRotation = ZulrahRotations.RotationType.ROTATION_1A;
+					log.info("!!! ROTATION DETECTED: ROTATION_1A - Range SOUTH !!!");
+				}
+				else if (currentForm == ZulrahAttackType.RANGE && "WEST".equals(zonePhase3))
+				{
+					currentRotation = ZulrahRotations.RotationType.ROTATION_1B;
+					log.info("!!! ROTATION DETECTED: ROTATION_1B - Range WEST !!!");
 				}
 			}
+		}
+		else
+		{
+			// No change this tick - just update last position
+			lastPosition = currentPosition;
 		}
 	}
 
-	/**
-	 * Reset detection when leaving the instance.
-	 */
+	private String getZoneFromRelativePosition(WorldPoint pos)
+	{
+		if (firstPosition == null && pos != null)
+		{
+			firstPosition = pos;
+			log.info(">>> REFERENCE POSITION SET <<<: {} (will use this as MIDDLE)", pos);
+			return "MIDDLE";
+		}
+
+		if (firstPosition == null || pos == null)
+		{
+			return "UNKNOWN";
+		}
+
+		int relX = pos.getX() - firstPosition.getX();
+		int relY = pos.getY() - firstPosition.getY();
+
+		if (Math.abs(relX) <= 2 && Math.abs(relY) <= 2)
+		{
+			return "MIDDLE";
+		}
+		else if (relX < -5 && relY < 5)
+		{
+			return "WEST";
+		}
+		else if (relX > 5 && relY < 5)
+		{
+			return "EAST";
+		}
+		else if (Math.abs(relX) <= 2 && relY < -5)
+		{
+			return "SOUTH";
+		}
+
+		return "UNKNOWN (relX:" + relX + ", relY:" + relY + ")";
+	}
+
 	public void reset()
 	{
 		currentRotation = null;
@@ -203,13 +242,11 @@ public class ZulrahDetector
 		zulrahNpc = null;
 		currentForm = null;
 		lastForm = null;
-		lastZulrahPosition = null;
+		lastPosition = null;
+		firstPosition = null;
 		formChangeCount = 0;
 	}
 
-	/**
-	 * Get the Zulrah position if NPC is found.
-	 */
 	public WorldPoint getZulrahPosition()
 	{
 		if (zulrahNpc != null)
@@ -217,5 +254,19 @@ public class ZulrahDetector
 			return zulrahNpc.getWorldLocation();
 		}
 		return null;
+	}
+
+	public WorldPoint getFirstPosition()
+	{
+		return firstPosition;
+	}
+
+	public String getCurrentZone()
+	{
+		if (zulrahNpc != null)
+		{
+			return getZoneFromRelativePosition(zulrahNpc.getWorldLocation());
+		}
+		return "Not detected";
 	}
 }
