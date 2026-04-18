@@ -28,23 +28,19 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
-import java.awt.Polygon;
 import javax.inject.Inject;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
-import net.runelite.api.NPCComposition;
 import net.runelite.api.Perspective;
-import net.runelite.api.coords.LocalPoint;
-import net.runelite.api.Player;
 import net.runelite.api.Point;
+import net.runelite.api.Player;
 import net.runelite.api.Projectile;
 import net.runelite.api.WorldView;
 import net.runelite.api.gameval.SpotanimID;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
-import net.runelite.client.ui.overlay.OverlayUtil;
 import net.runelite.client.ui.overlay.outline.ModelOutlineRenderer;
 
 /** Overlay for ToB boss helper features */
@@ -65,15 +61,17 @@ public class TobHelperOverlay extends Overlay
 	{
 		super(null);
 		setPosition(OverlayPosition.DYNAMIC);
-		setLayer(OverlayLayer.ABOVE_SCENE);
+		// Nylo true-tile fills are on {@link TobHelperNyloTileOverlay} (ABOVE_SCENE). This pass is after the full scene.
+		setLayer(OverlayLayer.UNDER_WIDGETS);
+		setPriority(Overlay.PRIORITY_HIGH);
 	}
 
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
-		if (config.enabledSotetseg() || config.maidenProjectileHighlights())
+		if (config.enabledSotetseg())
 		{
-			renderTobBossProjectileHighlights(graphics);
+			renderSotetsegProjectileHighlights(graphics);
 		}
 
 		if (config.bloatHideLocalPlayerInArena() && TobHelperPlugin.isLocalPlayerOnBloatArenaCombatTile(client))
@@ -82,6 +80,16 @@ public class TobHelperOverlay extends Overlay
 			if (local != null && config.bloatHideLocalOutlineColor().getAlpha() > 0)
 			{
 				modelOutlineRenderer.drawOutline(local, 2, config.bloatHideLocalOutlineColor(), 2);
+			}
+		}
+
+		if (config.maidenAttackHullHighlight())
+		{
+			Color hull = TobHelperPlugin.getMaidenAttackHullHighlightColor();
+			NPC maiden = TobHelperPlugin.findMaidenCombatNpc(client);
+			if (maiden != null && hull != null && hull.getAlpha() > 0)
+			{
+				modelOutlineRenderer.drawOutline(maiden, 2, hull, 2);
 			}
 		}
 
@@ -95,129 +103,11 @@ public class TobHelperOverlay extends Overlay
 			}
 		}
 
-		if (config.nylocasPriorityTargetHighlights() && config.nylocasAttackRole() != NylocasAttackRole.OFF)
-		{
-			renderNylocasPriorityTrueTiles(graphics);
-		}
-
-		if (config.maidenAttackCountdown() || config.xarpusPoisonCountdown() || config.verzikPhase3AttackCountdown())
-		{
-			renderTobBossAttackCountdown(graphics);
-		}
-
 		return null;
 	}
 
-	/**
-	 * Server true tile for wave-room Nylocas you should hit for your role (same footprint as NPC “true tile” highlight).
-	 */
-	private void renderNylocasPriorityTrueTiles(Graphics2D graphics)
+	private void renderSotetsegProjectileHighlights(Graphics2D graphics)
 	{
-		NylocasAttackRole role = config.nylocasAttackRole();
-		for (NPC npc : client.getNpcs())
-		{
-			if (npc == null)
-			{
-				continue;
-			}
-			int id = npc.getId();
-			if (!TobHelperNylocas.isPriorityTargetForRole(role, id))
-			{
-				continue;
-			}
-			Color c = TobHelperNylocas.styleColorForNpcId(id);
-			if (c == null || c.getAlpha() == 0)
-			{
-				continue;
-			}
-			NPCComposition comp = npc.getTransformedComposition();
-			if (comp == null || !comp.isInteractible())
-			{
-				continue;
-			}
-			LocalPoint lp = LocalPoint.fromWorld(client, npc.getWorldLocation());
-			if (lp == null)
-			{
-				continue;
-			}
-			int size = comp.getSize();
-			LocalPoint centerLp = lp.plus(
-				Perspective.LOCAL_TILE_SIZE * (size - 1) / 2,
-				Perspective.LOCAL_TILE_SIZE * (size - 1) / 2);
-			Polygon poly = Perspective.getCanvasTileAreaPoly(client, centerLp, size);
-			if (poly == null)
-			{
-				continue;
-			}
-			graphics.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), 40));
-			graphics.fill(poly);
-			graphics.setColor(c);
-			graphics.setStroke(new BasicStroke(2f));
-			graphics.draw(poly);
-		}
-	}
-
-	/**
-	 * One countdown at a time: Maiden (testing) if present, else Xarpus, else Verzik P3.
-	 */
-	private void renderTobBossAttackCountdown(Graphics2D graphics)
-	{
-		if (config.maidenAttackCountdown())
-		{
-			int value = TobHelperPlugin.getMaidenAttackCountdownDisplay();
-			if (value > -2)
-			{
-				NPC maiden = TobHelperPlugin.findMaidenCombatNpc(client);
-				if (maiden != null)
-				{
-					renderAttackCountdownText(graphics, maiden, value);
-					return;
-				}
-			}
-		}
-		if (config.xarpusPoisonCountdown())
-		{
-			int value = TobHelperPlugin.getXarpusPoisonCountdownDisplay();
-			if (value > -2)
-			{
-				NPC xarpus = TobHelperPlugin.findXarpusCombatNpc(client);
-				if (xarpus != null)
-				{
-					renderAttackCountdownText(graphics, xarpus, value);
-					return;
-				}
-			}
-		}
-		if (config.verzikPhase3AttackCountdown())
-		{
-			int value = TobHelperPlugin.getVerzikPhase3AttackCountdownDisplay();
-			if (value > -2)
-			{
-				NPC verzik = TobHelperPlugin.findVerzikPhase3Npc(client);
-				if (verzik != null)
-				{
-					renderAttackCountdownText(graphics, verzik, value);
-				}
-			}
-		}
-	}
-
-	private void renderAttackCountdownText(Graphics2D graphics, NPC npc, int value)
-	{
-		String text = value < 0 ? "…" : Integer.toString(value);
-		Point canvas = Perspective.getCanvasTextLocation(client, graphics, npc.getLocalLocation(), text, npc.getLogicalHeight() + 80);
-		if (canvas != null)
-		{
-			OverlayUtil.renderTextLocation(graphics, canvas, text, Color.CYAN);
-		}
-	}
-
-	/**
-	 * Sotetseg / Maiden: small dot at {@link #projectilePointOnCanvas(Projectile, int)}.
-	 */
-	private void renderTobBossProjectileHighlights(Graphics2D graphics)
-	{
-		int boost = config.sotetsegHighlightHeightBoost();
 		for (Projectile projectile : client.getProjectiles())
 		{
 			if (projectile.getRemainingCycles() <= 0 && projectile.getEndCycle() <= client.getGameCycle())
@@ -226,21 +116,13 @@ public class TobHelperOverlay extends Overlay
 			}
 
 			int id = projectile.getId();
-			Color ringRgb = null;
-			if (config.enabledSotetseg())
-			{
-				ringRgb = sotetsegProjectileColor(id);
-			}
-			if (ringRgb == null && config.maidenProjectileHighlights())
-			{
-				ringRgb = maidenProjectileColor(id);
-			}
+			Color ringRgb = sotetsegProjectileColor(id);
 			if (ringRgb == null)
 			{
 				continue;
 			}
 
-			Point screenPoint = projectilePointOnCanvas(projectile, boost);
+			Point screenPoint = projectilePointOnCanvas(projectile);
 			if (screenPoint == null)
 			{
 				continue;
@@ -266,31 +148,16 @@ public class TobHelperOverlay extends Overlay
 		return null;
 	}
 
-	private static Color maidenProjectileColor(int id)
-	{
-		if (id == SpotanimID.MAIDEN_SHADOW_PROJ)
-		{
-			return new Color(200, 120, 255);
-		}
-		if (id == SpotanimID.MAIDEN_BLOOD_PROJ)
-		{
-			return new Color(255, 90, 90);
-		}
-		return null;
-	}
-
 	/**
 	 * Screen position for the projectile "center": the client's current 3D local position ({@link Projectile#getX()},
-	 * {@link Projectile#getY()}, {@link Projectile#getZ()}), plus {@code zBoost}, projected to the viewport with
-	 * {@link Perspective#localToCanvas(Client, int, int, int, int)} using the same world view as the projectile
-	 * (see {@link #projectileWorldViewId(Projectile)}). That matches the engine's logical position of the projectile,
-	 * not necessarily the pixel-center of the spotanim sprite.
+	 * {@link Projectile#getY()}, {@link Projectile#getZ()}), projected to the viewport with
+	 * {@link Perspective#localToCanvas(Client, int, int, int, int)} using the same world view as the projectile.
 	 */
-	private Point projectilePointOnCanvas(Projectile projectile, int zBoost)
+	private Point projectilePointOnCanvas(Projectile projectile)
 	{
 		int lx = (int) projectile.getX();
 		int ly = (int) projectile.getY();
-		int lz = (int) projectile.getZ() + zBoost;
+		int lz = (int) projectile.getZ();
 		int wvId = projectileWorldViewId(projectile);
 		Point p = Perspective.localToCanvas(client, wvId, lx, ly, lz);
 		if (p == null && wvId != WorldView.TOPLEVEL)

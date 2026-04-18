@@ -30,13 +30,34 @@ import static net.runelite.api.gameval.NpcID.TOB_BLOAT_STORY;
 import static net.runelite.api.gameval.NpcID.TOB_XARPUS_COMBAT;
 import static net.runelite.api.gameval.NpcID.TOB_XARPUS_COMBAT_HARD;
 import static net.runelite.api.gameval.NpcID.TOB_XARPUS_COMBAT_STORY;
+import static net.runelite.api.gameval.NpcID.TOB_XARPUS_FEEDING;
+import static net.runelite.api.gameval.NpcID.TOB_XARPUS_FEEDING_HARD;
+import static net.runelite.api.gameval.NpcID.TOB_XARPUS_FEEDING_STORY;
+import static net.runelite.api.gameval.NpcID.TOB_XARPUS_STATIC;
+import static net.runelite.api.gameval.NpcID.TOB_XARPUS_STATIC_HARD;
+import static net.runelite.api.gameval.NpcID.TOB_XARPUS_STATIC_STORY;
+import static net.runelite.api.gameval.NpcID.XARPUS_DEATH;
+import static net.runelite.api.gameval.NpcID.XARPUS_DEATH_HARD;
+import static net.runelite.api.gameval.NpcID.XARPUS_DEATH_STORY;
+import static net.runelite.api.gameval.NpcID.VERZIK_PHASE2;
+import static net.runelite.api.gameval.NpcID.VERZIK_PHASE2_HARD;
+import static net.runelite.api.gameval.NpcID.VERZIK_PHASE2_STORY;
 import static net.runelite.api.gameval.NpcID.VERZIK_PHASE3;
 import static net.runelite.api.gameval.NpcID.VERZIK_PHASE3_HARD;
 import static net.runelite.api.gameval.NpcID.VERZIK_PHASE3_STORY;
+import static net.runelite.api.gameval.NpcID.TOB_SOTETSEG_COMBAT;
+import static net.runelite.api.gameval.NpcID.TOB_SOTETSEG_COMBAT_HARD;
+import static net.runelite.api.gameval.NpcID.TOB_SOTETSEG_COMBAT_STORY;
 
 import com.google.inject.Provides;
 import java.awt.Color;
 import java.awt.TrayIcon;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
@@ -49,8 +70,11 @@ import net.runelite.api.InventoryID;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.ItemID;
+import net.runelite.api.Menu;
+import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.NPC;
+import net.runelite.api.Projectile;
 import net.runelite.api.NpcID;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
@@ -61,12 +85,17 @@ import net.runelite.api.WorldEntity;
 import net.runelite.api.WorldView;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.coords.LocalPoint;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.AnimationChanged;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.ProjectileMoved;
 import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.api.events.MenuOpened;
+import net.runelite.api.events.PostMenuSort;
 import net.runelite.api.gameval.AnimationID;
+import net.runelite.api.gameval.SpotanimID;
 import net.runelite.api.hooks.DrawCallbacks;
 import net.runelite.client.Notifier;
 import net.runelite.client.callback.ClientThread;
@@ -90,26 +119,57 @@ import net.runelite.client.util.Text;
 @PluginDescriptor(
 	name = "Carlos' ToB Helper",
 	description = "Helper features for Theatre of Blood bosses",
-	tags = {"tob", "theatre", "sotetseg", "projectile"}
+	tags = {"tob", "theatre", "maiden", "bloat", "verzik"}
 )
 @Slf4j
 public class TobHelperPlugin extends Plugin
 {
-	/** Xarpus poison: 4 ticks per loop → display 0, 3, 2, 1. */
+	/** Xarpus poison: 4 ticks per loop → display 0, 3, 2, 1. Sync on ranged attack ({@link AnimationID#TOB_XARPUS_ATTACK_RANGED}, 8059). */
 	private static final int ATTACK_CD_XARPUS_TICKS = 4;
-	/** Maiden blood attack: 6 ticks per loop → display 0, 5, 4, 3, 2, 1. */
-	private static final int ATTACK_CD_MAIDEN_TICKS = 6;
+
+	/** Ticks to show after {@link AnimationID#TOB_XARPUS_FLY_UP} (8061): display 9, 8, …, 0 (one number per tick). */
+	private static final int XARPUS_POST_GRAVE_STAND_DISPLAY_TICKS = 10;
+
+	/** Phase 3 rotation window after screech / orientation snap: display 7, 6, …, 0 (8 ticks). */
+	private static final int XARPUS_P3_ROTATION_CYCLE_TICKS = 8;
+	/** Maiden blood attack: 10 ticks per loop → display 0, then 9 down to 1. */
+	private static final int ATTACK_CD_MAIDEN_TICKS = 10;
+
+	/** Maiden hull outline duration after blood/special attack animation starts (matches Verzik hull default). */
+	private static final int MAIDEN_ATTACK_HULL_HIGHLIGHT_TICKS = 3;
 	/** Verzik phase 3 (≥20% HP): 7 ticks per loop → display 0, 6, …, 1. */
 	private static final int ATTACK_CD_VERZIK_P3_TICKS = 7;
 	/** Verzik phase 3 (&lt;20% HP): 5 ticks per loop → display 0, 4, …, 1. */
 	private static final int ATTACK_CD_VERZIK_P3_ENRAGE_TICKS = 5;
+	/** Verzik phase 2: attack loop length (sync on magic / lightning / melee). */
+	private static final int ATTACK_CD_VERZIK_P2_TICKS = 4;
+	/**
+	 * After the phase-2→3 transition, from the first tick phase-3 Verzik is idle ({@code animation == -1}) until her first
+	 * attack animation syncs — show {@code 5…0} over this many ticks (then the normal 7/5-tick loop takes over).
+	 */
+	private static final int VERZIK_P3_PRE_FIRST_ATTACK_COUNTDOWN_TICKS = 6;
+	/**
+	 * After web spin ({@link AnimationID#VERZIK_PHASE3_ATTACK_WEBSPIN}, 8127) or yellow phase
+	 * ({@link AnimationID#VERZIK_PHASE3_ATTACK_POWERBLAST}, 8126), Verzik idles and follows for 10 ticks; on the 11th tick
+	 * her attack cycle resumes. Show {@code 10…0} over these many game ticks (then normal 7/5-tick display).
+	 */
+	private static final int VERZIK_P3_POST_SPECIAL_PHASE_FOLLOW_COUNTDOWN_TICKS = 11;
+
+	/** Pass It On green orb — matches {@link Projectile#getId()} when the orb spawns (vanilla). */
+	private static final int VERZIK_P3_GREEN_ORB_PROJECTILE_ID = 1598;
+
+	/**
+	 * Yellow phase ({@link AnimationID#VERZIK_PHASE3_ATTACK_POWERBLAST}, 8126): 15 game ticks showing {@code 14…0} from
+	 * animation start.
+	 */
+	private static final int VERZIK_P3_YELLOW_COUNTDOWN_TICKS = 15;
 
 	private static TobHelperPlugin pluginInstance;
 
 	/**
 	 * Scene tiles around the player checked for Bloat template regions / grates (same neighbor idea as Maiden template checks).
 	 */
-	private static final int BLOAT_SKYBOX_NEIGHBOR_RADIUS = 4;
+	private static final int BLOAT_SKYBOX_NEIGHBOR_RADIUS = 8;
 
 	private static final int SCENE_ZONE_COUNT = Constants.EXTENDED_SCENE_SIZE >> 3;
 
@@ -140,7 +200,16 @@ public class TobHelperPlugin extends Plugin
 	private TobHelperOverlay overlay;
 
 	@Inject
+	private TobHelperNyloTileOverlay nyloTileOverlay;
+
+	@Inject
 	private TobHelperBloatSalveOverlay bloatSalveOverlay;
+
+	@Inject
+	private TobHelperBloatWalkOverlay bloatWalkOverlay;
+
+	@Inject
+	private TobHelperAttackCountdownOverlay attackCountdownOverlay;
 
 	@Inject
 	private RenderCallbackManager renderCallbackManager;
@@ -187,7 +256,9 @@ public class TobHelperPlugin extends Plugin
 				return true;
 			}
 			Scene scene = wv.getScene();
-			if (scene == null || !playerFeetOnBloatArenaCombatTile(scene, local))
+			if (scene == null || !playerFeetOnBloatArenaCombatTile(scene, local)
+				|| pluginInstance == null || pluginInstance.shouldSuppressBloatRoomEffects()
+				|| !pluginInstance.isBloatRoomTerrainStable())
 			{
 				return true;
 			}
@@ -224,6 +295,32 @@ public class TobHelperPlugin extends Plugin
 	private boolean hideBloatFloor;
 	private int originalSkyboxColor;
 
+	/**
+	 * Consecutive game ticks where {@link #playerIsNearBloatRoomTerrain} was true. Used to avoid skybox / player-hide / salve
+	 * false positives while a ToB instance's template chunks are still settling after entry.
+	 */
+	private int bloatRoomTerrainRawStreak;
+
+	private static final int BLOAT_ROOM_TERRAIN_STABLE_STREAK = 2;
+
+	/**
+	 * After LOADING / HOPPING → LOGGED_IN, ignore Bloat-room terrain for this many ticks so instance template chunks are
+	 * reliable (fixes false Bloat on raid entry and after scene reload).
+	 */
+	private static final int BLOAT_TERRAIN_SUPPRESS_TICKS_AFTER_LOAD = 15;
+
+	/** Inclusive upper bound (client tick) while {@link #BLOAT_TERRAIN_SUPPRESS_TICKS_AFTER_LOAD} applies; {@code -1} when inactive. */
+	private int bloatTerrainSuppressUntilTick = -1;
+
+	/**
+	 * When true, Maiden has been defeated this instanced raid — {@link #shouldSuppressBloatRoomEffects} may allow Bloat-room
+	 * terrain. Reset in non-instance scenes and on logout.
+	 */
+	private boolean maidenDefeatedAllowBloatRoomDetection = false;
+
+	/** Previous game state; used to detect LOADING/HOPPING → LOGGED_IN for {@link #bloatTerrainSuppressUntilTick}. */
+	private GameState bloatLastGameState = GameState.UNKNOWN;
+
 	/** One hint per plugin session when Bloat skybox + 117 HD are both active. */
 	private boolean rlhdSkyboxCooperationHintShown;
 
@@ -235,25 +332,123 @@ public class TobHelperPlugin extends Plugin
 
 	private int xarpusPoisonSyncTick = -1;
 
+	/**
+	 * Tick when {@link AnimationID#TOB_XARPUS_FLY_UP} (8061) began (start set from {@link #onGameTick} on a rising edge);
+	 * {@code -1} when inactive. Display {@code 9…0} for {@link #XARPUS_POST_GRAVE_STAND_DISPLAY_TICKS} ticks, first
+	 * transition per fight only.
+	 */
+	private int xarpusPostGraveStandStartTick = -1;
+
+	/** Previous combat Xarpus {@link NPC#getAnimation()} for post-grave edge detection; {@link Integer#MIN_VALUE} when none. */
+	private int xarpusPostGravePrevAnim = Integer.MIN_VALUE;
+
+	/** After the first 9→0 stand window completes, do not restart until Xarpus combat NPC is gone (next raid/attempt). */
+	private boolean xarpusPostGraveStandCountdownConsumed;
+
+	/** Set when overhead text matches his screech (phase 3). */
+	private boolean xarpusP3RotationActive;
+
+	/** Start tick for the current 7→0 window; {@code -1} when none. */
+	private int xarpusP3RotationCycleStartTick = -1;
+
+	/** Last orientation to detect facing changes without animation swaps. */
+	private int xarpusP3LastOrientation = -1;
+
+	private int verzikP2AttackSyncTick = -1;
 	private int verzikP3AttackSyncTick = -1;
+	/**
+	 * First phase-3 idle after transition: {@link NPC#getAnimation()} {@code -1} while {@link #verzikP3AttackSyncTick}
+	 * is still unset; {@code -1} when inactive.
+	 */
+	private int verzikP3PreFirstAttackIdleStartTick = -1;
+	/**
+	 * First idle ({@code -1}) after web spin or yellow phase ends; {@code -1} when inactive. Drives {@code 10…0} before the
+	 * attack cycle resumes.
+	 */
+	private int verzikP3PostWebIdleStartTick = -1;
+	/** Previous {@link NPC#getAnimation()} for phase-3 Verzik (see {@link #updateVerzikP3WebPhaseAndPostWebIdle}). */
+	private int verzikP3PreviousAnimation = -2;
+
+	/** Start tick for yellow-phase countdown (see {@link #updateVerzikP3YellowCountdown}); {@code -1} when inactive. */
+	private int verzikP3YellowCountdownStartTick = -1;
+
+	/** Edge detect for {@link AnimationID#VERZIK_PHASE3_ATTACK_POWERBLAST}; {@code -2} when unset. */
+	private int verzikP3YellowEdgePrevAnim = -2;
+	/** Dedupe {@link Projectile#getStartCycle()} + id for green-orb spawn (see {@link #onProjectileMoved}). */
+	private final Set<Long> verzikP3GreenOrbProjectileDedupe = new HashSet<>();
 
 	/** Exclusive end tick for Verzik hull prayer highlight; {@code -1} when inactive. */
 	private int verzikHullHighlightUntilTick = -1;
 
 	private Color verzikHullHighlightColor;
 
+	/** Exclusive end tick for Maiden attack hull highlight; {@code -1} when inactive. */
+	private int maidenHullHighlightUntilTick = -1;
+
+	/** Which attack triggered the hull highlight: {@link AnimationID#MAIDEN_ATTACK_BLOOD} or {@link AnimationID#MAIDEN_ATTACK_SPECIAL}. */
+	private int maidenHullHighlightAttackAnim = -1;
+
+	private static final int SOTETSEG_MAGIC_ORB_START = 10;
+
+	/**
+	 * Chebyshev tiles from Sotetseg for accepting an orb when we fall back to position (boss {@link WorldPoint} is a corner;
+	 * projectiles can spawn from the far side of the model). Uses the better of source vs target distance to the boss.
+	 */
+	private static final int SOTETSEG_ORB_SOURCE_MAX_DISTANCE = 8;
+
+	/** Remaining magic orbs before the big shared ball; decremented on magic/ranged orb projectiles. Persists when Sotetseg despawns (maze). */
+	private int sotetsegMagicOrbRemaining = SOTETSEG_MAGIC_ORB_START;
+
+	/** Dedupe {@link Projectile#getStartCycle()} + id for Sotetseg orb spawns. */
+	private final Set<Long> sotetsegMagicProjectileDedupe = new HashSet<>();
+
+	/** Bloat stays down (sleep animation) for this many game ticks before standing into walk. */
+	private static final int BLOAT_DOWN_DURATION_TICKS = 32;
+
+	/** After standing from sleep: show {@code 33 − elapsed} until 0, then red count-up 1…12. */
+	private static final int BLOAT_WALK_PRE_ZERO_TICKS = 33;
+
+	private static final int BLOAT_WALK_POST_ZERO_COUNT_UP = 12;
+
+	private static final Color BLOAT_COUNTDOWN_PEACH = new Color(255, 180, 120);
+
+	private int bloatLastAnim = -1;
+	private boolean bloatInDownAnimation = false;
+	/** Tick when Bloat's sleep (down) phase began; {@code -1} when not in down countdown. */
+	private int bloatDownStartTick = -1;
+	/** Game tick when Bloat left sleep into walk/chase; walk display is {@code now - anchor}. */
+	private int bloatWalkSegmentAnchorTick = -1;
+	/** Set on first wake from sleep; no walk numbers before the first down phase completes. */
+	private boolean bloatCompletedFirstWakeFromDown = false;
+
 	@Override
 	protected void startUp() throws Exception
 	{
 		pluginInstance = this;
 		overlayManager.add(overlay);
+		overlayManager.add(nyloTileOverlay);
+		overlayManager.add(attackCountdownOverlay);
 		overlayManager.add(bloatSalveOverlay);
+		overlayManager.add(bloatWalkOverlay);
 		renderCallbackManager.register(renderCallback);
 		originalSkyboxColor = client.getSkyboxColor();
+		bloatRoomTerrainRawStreak = 0;
+		bloatTerrainSuppressUntilTick = -1;
+		maidenDefeatedAllowBloatRoomDetection = false;
+		bloatLastGameState = client.getGameState();
 		hideBloatFloor = config.enabledBloatRemoveFloor();
 		maidenLastHpPercent = -1;
 		verzikHullHighlightUntilTick = -1;
 		verzikHullHighlightColor = null;
+		maidenHullHighlightUntilTick = -1;
+		maidenHullHighlightAttackAnim = -1;
+		resetBloatWalkCountdownState();
+		sotetsegMagicOrbRemaining = SOTETSEG_MAGIC_ORB_START;
+		sotetsegMagicProjectileDedupe.clear();
+		xarpusPostGraveStandStartTick = -1;
+		xarpusPostGraveStandCountdownConsumed = false;
+		xarpusPostGravePrevAnim = Integer.MIN_VALUE;
+		resetXarpusPhase3RotationState();
 		scheduleSceneReload();
 		maybeHintRlhdSkyboxCooperation();
 	}
@@ -262,15 +457,37 @@ public class TobHelperPlugin extends Plugin
 	protected void shutDown() throws Exception
 	{
 		overlayManager.remove(overlay);
+		overlayManager.remove(nyloTileOverlay);
+		overlayManager.remove(attackCountdownOverlay);
 		overlayManager.remove(bloatSalveOverlay);
+		overlayManager.remove(bloatWalkOverlay);
 		renderCallbackManager.unregister(renderCallback);
 		client.setSkyboxColor(originalSkyboxColor);
+		bloatRoomTerrainRawStreak = 0;
+		bloatTerrainSuppressUntilTick = -1;
+		maidenDefeatedAllowBloatRoomDetection = false;
 		maidenLastHpPercent = -1;
 		maidenAttackSyncTick = -1;
 		xarpusPoisonSyncTick = -1;
+		verzikP2AttackSyncTick = -1;
 		verzikP3AttackSyncTick = -1;
+		verzikP3PreFirstAttackIdleStartTick = -1;
+		verzikP3PostWebIdleStartTick = -1;
+		verzikP3PreviousAnimation = -2;
+		verzikP3YellowCountdownStartTick = -1;
+		verzikP3YellowEdgePrevAnim = -2;
+		verzikP3GreenOrbProjectileDedupe.clear();
 		verzikHullHighlightUntilTick = -1;
 		verzikHullHighlightColor = null;
+		maidenHullHighlightUntilTick = -1;
+		maidenHullHighlightAttackAnim = -1;
+		resetBloatWalkCountdownState();
+		sotetsegMagicOrbRemaining = SOTETSEG_MAGIC_ORB_START;
+		sotetsegMagicProjectileDedupe.clear();
+		xarpusPostGraveStandStartTick = -1;
+		xarpusPostGraveStandCountdownConsumed = false;
+		xarpusPostGravePrevAnim = Integer.MIN_VALUE;
+		resetXarpusPhase3RotationState();
 		pluginInstance = null;
 		scheduleSceneReload();
 	}
@@ -278,15 +495,142 @@ public class TobHelperPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
+		GameState newState = event.getGameState();
+		if (newState == GameState.LOGGED_IN
+			&& (bloatLastGameState == GameState.LOADING || bloatLastGameState == GameState.HOPPING))
+		{
+			bloatTerrainSuppressUntilTick = client.getTickCount() + BLOAT_TERRAIN_SUPPRESS_TICKS_AFTER_LOAD;
+			bloatRoomTerrainRawStreak = 0;
+		}
+		bloatLastGameState = newState;
+
 		if (event.getGameState() != GameState.LOGGED_IN)
 		{
 			maidenLastHpPercent = -1;
 			maidenAttackSyncTick = -1;
 			xarpusPoisonSyncTick = -1;
+			verzikP2AttackSyncTick = -1;
 			verzikP3AttackSyncTick = -1;
+			verzikP3PreFirstAttackIdleStartTick = -1;
+			verzikP3PostWebIdleStartTick = -1;
+			verzikP3PreviousAnimation = -2;
+			verzikP3YellowCountdownStartTick = -1;
+			verzikP3YellowEdgePrevAnim = -2;
+			verzikP3GreenOrbProjectileDedupe.clear();
 			verzikHullHighlightUntilTick = -1;
 			verzikHullHighlightColor = null;
+			maidenHullHighlightUntilTick = -1;
+			maidenHullHighlightAttackAnim = -1;
+			resetBloatWalkCountdownState();
+			sotetsegMagicOrbRemaining = SOTETSEG_MAGIC_ORB_START;
+			sotetsegMagicProjectileDedupe.clear();
+			xarpusPostGraveStandStartTick = -1;
+			xarpusPostGraveStandCountdownConsumed = false;
+			xarpusPostGravePrevAnim = Integer.MIN_VALUE;
+			resetXarpusPhase3RotationState();
+			bloatRoomTerrainRawStreak = 0;
+			bloatTerrainSuppressUntilTick = -1;
+			maidenDefeatedAllowBloatRoomDetection = false;
 		}
+	}
+
+	@Subscribe
+	public void onProjectileMoved(ProjectileMoved event)
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		Projectile p = event.getProjectile();
+
+		if (config.verzikPhase3AttackCountdown())
+		{
+			if (p.getId() == VERZIK_P3_GREEN_ORB_PROJECTILE_ID && findVerzikPhase3Npc(client) != null)
+			{
+				long key = ((long) p.getStartCycle() << 32) | (p.getId() & 0xFFFFFFFFL);
+				if (verzikP3GreenOrbProjectileDedupe.add(key))
+				{
+					verzikP3PostWebIdleStartTick = client.getTickCount();
+				}
+			}
+		}
+
+		if (config.sotetsegOrbCounter())
+		{
+			processSotetsegOrbProjectile(p);
+		}
+	}
+
+	/**
+	 * Counts down on Sotetseg magic and ranged orb spotanims. Ranged was missing before; magic often had no
+	 * {@link Projectile#getSourceActor()}, so we also match projectiles whose source tile is near the boss.
+	 */
+	private void processSotetsegOrbProjectile(Projectile p)
+	{
+		int sid = p.getId();
+		if (!isSotetsegOrbProjectileSpotanim(sid))
+		{
+			return;
+		}
+		if (!isSotetsegOrbProjectileFromBoss(p))
+		{
+			return;
+		}
+		long key = ((long) p.getStartCycle() << 32) | (sid & 0xFFFFFFFFL);
+		if (!sotetsegMagicProjectileDedupe.add(key))
+		{
+			return;
+		}
+		if (sotetsegMagicOrbRemaining > 0)
+		{
+			sotetsegMagicOrbRemaining--;
+		}
+	}
+
+	private static boolean isSotetsegOrbProjectileSpotanim(int sid)
+	{
+		return sid == SpotanimID.TOB_SOTETSEG_MAGING
+			|| sid == SpotanimID.TOB_SOTETSEG_RANGING
+			|| sid == SpotanimID.VFX_STANDARD_PROJECTILE_MAGIC
+			|| sid == SpotanimID.VFX_STANDARD_PROJECTILE_RANGE;
+	}
+
+	private boolean isSotetsegOrbProjectileFromBoss(Projectile p)
+	{
+		Actor src = p.getSourceActor();
+		if (src instanceof NPC && isSotetsegCombatNpcId(((NPC) src).getId()))
+		{
+			return true;
+		}
+		NPC sot = findSotetsegCombatNpc(client);
+		if (sot == null)
+		{
+			return false;
+		}
+		WorldPoint boss = sot.getWorldLocation();
+		int d = minChebyshevDistanceOrbToBoss(p, boss);
+		return d <= SOTETSEG_ORB_SOURCE_MAX_DISTANCE;
+	}
+
+	/**
+	 * Minimum Chebyshev distance from boss to projectile source or target tile (whichever is closer). Handles cases where
+	 * {@link Projectile#getSourceActor()} is null, a player, or a non-Sotetseg NPC — previously we rejected those without
+	 * trying proximity, and source-only distance was too small for large boss tiles.
+	 */
+	private static int minChebyshevDistanceOrbToBoss(Projectile p, WorldPoint boss)
+	{
+		int best = Integer.MAX_VALUE;
+		WorldPoint from = p.getSourcePoint();
+		if (from.getPlane() == boss.getPlane())
+		{
+			best = Math.min(best, from.distanceTo2D(boss));
+		}
+		WorldPoint tgt = p.getTargetPoint();
+		if (tgt != null && tgt.getPlane() == boss.getPlane())
+		{
+			best = Math.min(best, tgt.distanceTo2D(boss));
+		}
+		return best;
 	}
 
 	@Subscribe
@@ -306,19 +650,38 @@ public class TobHelperPlugin extends Plugin
 		int anim = npc.getAnimation();
 		int tick = client.getTickCount();
 
+		if (config.sotetsegOrbCounter() && isSotetsegCombatNpcId(id) && anim == AnimationID.TOB_SOTETSEG_SHARED_PROJECTILE)
+		{
+			sotetsegMagicOrbRemaining = SOTETSEG_MAGIC_ORB_START;
+			sotetsegMagicProjectileDedupe.clear();
+		}
+
 		if (config.maidenAttackCountdown() && isMaidenNpc(id) && isMaidenAttackCountdownSyncAnimation(anim))
 		{
 			maidenAttackSyncTick = tick;
+		}
+		if (config.maidenAttackHullHighlight() && isMaidenNpc(id) && isMaidenAttackCountdownSyncAnimation(anim))
+		{
+			maidenHullHighlightUntilTick = tick + MAIDEN_ATTACK_HULL_HIGHLIGHT_TICKS;
+			maidenHullHighlightAttackAnim = anim;
 		}
 		if (config.xarpusPoisonCountdown() && isXarpusCombatNpcId(id) && anim == AnimationID.TOB_XARPUS_ATTACK_RANGED)
 		{
 			xarpusPoisonSyncTick = tick;
 		}
-		if (isVerzikPhase3NpcId(id))
+		if (isVerzikPhase2NpcId(id))
 		{
-			if (config.verzikPhase3AttackCountdown() && isVerzikPhase3AttackAnimation(anim))
+			if (config.verzikPhase2AttackCountdown() && isVerzikPhase2AttackAnimation(anim))
+			{
+				verzikP2AttackSyncTick = tick;
+			}
+		}
+		else if (isVerzikPhase3NpcId(id))
+		{
+			if (config.verzikPhase3AttackCountdown() && isVerzikPhase3AttackSyncAnimation(anim))
 			{
 				verzikP3AttackSyncTick = tick;
+				verzikP3PreFirstAttackIdleStartTick = -1;
 			}
 			if (config.verzikPhase3PrayerHullHighlight())
 			{
@@ -330,6 +693,11 @@ public class TobHelperPlugin extends Plugin
 				}
 			}
 		}
+		if (config.bloatWalkCountdown() && isPestilentBloatNpcId(id))
+		{
+			processBloatWalkAnimation(bloatLastAnim, anim, tick);
+			bloatLastAnim = anim;
+		}
 	}
 
 	@Subscribe
@@ -340,14 +708,10 @@ public class TobHelperPlugin extends Plugin
 			return;
 		}
 		NylocasAttackRole role = config.nylocasAttackRole();
-		if (role == NylocasAttackRole.OFF)
-		{
-			return;
-		}
 		MenuEntry entry = event.getMenuEntry();
-		NPC npc = entry.getNpc();
+		NPC npc = npcForMenuEntry(client, entry);
 		if (npc != null && config.nylocasPriorityTargetHighlights()
-			&& TobHelperNylocas.isPriorityTargetForRole(role, npc.getId()))
+			&& TobHelperNylocas.shouldShowNylocasHighlight(role, npc.getId()))
 		{
 			Color menuColor = TobHelperNylocas.styleColorForNpcId(npc.getId());
 			if (menuColor != null)
@@ -356,17 +720,261 @@ public class TobHelperPlugin extends Plugin
 				entry.setTarget(ColorUtil.wrapWithColorTag(target, menuColor));
 			}
 		}
-		if (!"Attack".equalsIgnoreCase(entry.getOption()))
+	}
+
+	/**
+	 * Reorders Attack on stacked wave-room Nylos: priority style to the UI "first" slot (last array index). Matches
+	 * {@link Text#removeTags} on options; groups stacks by scene tile + world view. PostMenuSort applies when the full
+	 * menu is not open (left-click default); {@link MenuOpened} applies when the right-click menu is open.
+	 */
+	private boolean reorderNylocasAttackEntries(MenuEntry[] entries, NylocasAttackRole role)
+	{
+		if (entries == null || entries.length < 2)
+		{
+			return false;
+		}
+
+		final int topIdx = entries.length - 1;
+
+		Map<String, List<Integer>> tileToAttackIndices = new HashMap<>();
+		for (int i = 0; i < entries.length; i++)
+		{
+			MenuEntry e = entries[i];
+			if (!isNylocasAttackMenuOption(e))
+			{
+				continue;
+			}
+			NPC npc = npcForMenuEntry(client, e);
+			if (npc == null)
+			{
+				continue;
+			}
+			if (!TobHelperNylocas.isWaveRoomStyledNylo(npc.getId()))
+			{
+				continue;
+			}
+			String key = nylocasAttackStackKey(e, npc);
+			if (key == null)
+			{
+				continue;
+			}
+			tileToAttackIndices.computeIfAbsent(key, k -> new ArrayList<>()).add(i);
+		}
+
+		boolean changed = false;
+		for (List<Integer> group : tileToAttackIndices.values())
+		{
+			if (group.size() < 2)
+			{
+				continue;
+			}
+			int priorityIdx = -1;
+			for (int idx : group)
+			{
+				NPC n = npcForMenuEntry(client, entries[idx]);
+				if (n != null && TobHelperNylocas.isPriorityTargetForRole(role, n.getId()))
+				{
+					priorityIdx = idx;
+					break;
+				}
+			}
+			if (priorityIdx < 0)
+			{
+				continue;
+			}
+			int swapTarget = group.contains(topIdx)
+				? topIdx
+				: group.stream().mapToInt(Integer::intValue).max().orElse(-1);
+			if (swapTarget < 0 || priorityIdx == swapTarget)
+			{
+				continue;
+			}
+			swapNylocasMenuEntries(entries, priorityIdx, swapTarget);
+			changed = true;
+		}
+
+		return changed;
+	}
+
+	/**
+	 * Instances (e.g. ToB) often use {@link MenuAction#WORLD_ENTITY_FIRST_OPTION}…{@code FIFTH} for NPC ops, not
+	 * {@link MenuAction#NPC_FIRST_OPTION}… — Hub "Hotkeyable Menu Swaps" and core MES operate on the same menu array.
+	 */
+	private static boolean isNpcOrWorldEntityOptionType(MenuAction t)
+	{
+		return t == MenuAction.NPC_FIRST_OPTION
+			|| t == MenuAction.NPC_SECOND_OPTION
+			|| t == MenuAction.NPC_THIRD_OPTION
+			|| t == MenuAction.NPC_FOURTH_OPTION
+			|| t == MenuAction.NPC_FIFTH_OPTION
+			|| t == MenuAction.WORLD_ENTITY_FIRST_OPTION
+			|| t == MenuAction.WORLD_ENTITY_SECOND_OPTION
+			|| t == MenuAction.WORLD_ENTITY_THIRD_OPTION
+			|| t == MenuAction.WORLD_ENTITY_FOURTH_OPTION
+			|| t == MenuAction.WORLD_ENTITY_FIFTH_OPTION;
+	}
+
+	private static boolean isNylocasAttackMenuOption(MenuEntry e)
+	{
+		String opt = e.getOption();
+		if (opt == null)
+		{
+			return false;
+		}
+		if (!"attack".equals(Text.removeTags(opt).trim().toLowerCase()))
+		{
+			return false;
+		}
+		return isNpcOrWorldEntityOptionType(e.getType());
+	}
+
+	/**
+	 * {@link MenuEntry#getNpc()} is not always populated at {@link PostMenuSort} / {@link MenuOpened} time; fall back to
+	 * {@link MenuEntry#getActor()} or NPC index ({@link MenuEntry#getIdentifier()} vs {@link NPC#getIndex()}).
+	 */
+	private static NPC npcForMenuEntry(Client client, MenuEntry e)
+	{
+		NPC npc = e.getNpc();
+		if (npc != null)
+		{
+			return npc;
+		}
+		Actor actor = e.getActor();
+		if (actor instanceof NPC)
+		{
+			return (NPC) actor;
+		}
+		if (!isNpcOrWorldEntityOptionType(e.getType()))
+		{
+			return null;
+		}
+		int npcIndex = e.getIdentifier();
+		WorldView wv = client.getWorldView(e.getWorldViewId());
+		if (wv != null)
+		{
+			NPC n = wv.npcs().byIndex(npcIndex);
+			if (n != null)
+			{
+				return n;
+			}
+		}
+		return findNpcByIndexInWorldViews(client.getTopLevelWorldView(), npcIndex);
+	}
+
+	/**
+	 * NPC cache index → {@link NPC} in instanced ToB (nested {@link WorldView}s). {@link Client#getNpcs()} is top-level only.
+	 */
+	private static NPC findNpcByIndexInWorldViews(WorldView wv, int npcIndex)
+	{
+		if (wv == null)
+		{
+			return null;
+		}
+		NPC n = wv.npcs().byIndex(npcIndex);
+		if (n != null)
+		{
+			return n;
+		}
+		for (WorldEntity we : wv.worldEntities())
+		{
+			WorldView sub = we.getWorldView();
+			if (sub != null)
+			{
+				NPC found = findNpcByIndexInWorldViews(sub, npcIndex);
+				if (found != null)
+				{
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** Groups Nylos on the same tile; menu world view + scene tile (instances). */
+	private static String nylocasAttackStackKey(MenuEntry e, NPC npc)
+	{
+		LocalPoint lp = npc.getLocalLocation();
+		if (lp == null)
+		{
+			return null;
+		}
+		WorldPoint wp = npc.getWorldLocation();
+		int plane = wp != null ? wp.getPlane() : 0;
+		return e.getWorldViewId() + ":" + plane + ":" + lp.getSceneX() + ":" + lp.getSceneY();
+	}
+
+	private static void swapNylocasMenuEntries(MenuEntry[] entries, int index1, int index2)
+	{
+		MenuEntry entry1 = entries[index1];
+		MenuEntry entry2 = entries[index2];
+		entries[index1] = entry2;
+		entries[index2] = entry1;
+		if (entry1.getType() == MenuAction.CC_OP_LOW_PRIORITY)
+		{
+			entry1.setType(MenuAction.CC_OP);
+		}
+		if (entry2.getType() == MenuAction.CC_OP_LOW_PRIORITY)
+		{
+			entry2.setType(MenuAction.CC_OP);
+		}
+	}
+
+	/**
+	 * Run after {@link net.runelite.client.plugins.menuentryswapper.MenuEntrySwapperPlugin} (priority 0), Hub menu plugins,
+	 * and other {@link PostMenuSort} handlers so our ordering is not overwritten. Uses the same {@link Menu} array as core;
+	 * also calls {@link Client#setMenuEntries} like Hub plugins so the client applies the reorder reliably.
+	 */
+	@Subscribe(priority = -8_000_000f)
+	public void onPostMenuSort(PostMenuSort event)
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
 		{
 			return;
 		}
-		if (npc == null)
+		NylocasAttackRole role = config.nylocasAttackRole();
+		if (role == NylocasAttackRole.OFF || role == NylocasAttackRole.ALL)
 		{
 			return;
 		}
-		if (TobHelperNylocas.shouldDeprioritizeAttack(role, npc.getId()))
+		if (client.isMenuOpen())
 		{
-			entry.setDeprioritized(true);
+			return;
+		}
+		Menu menu = client.getMenu();
+		if (menu == null)
+		{
+			return;
+		}
+		MenuEntry[] entries = menu.getMenuEntries();
+		if (reorderNylocasAttackEntries(entries, role))
+		{
+			menu.setMenuEntries(entries);
+			client.setMenuEntries(entries);
+		}
+	}
+
+	@Subscribe(priority = -8_000_000f)
+	public void onMenuOpened(MenuOpened event)
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		NylocasAttackRole role = config.nylocasAttackRole();
+		if (role == NylocasAttackRole.OFF || role == NylocasAttackRole.ALL)
+		{
+			return;
+		}
+		Menu menu = client.getMenu();
+		if (menu == null)
+		{
+			return;
+		}
+		MenuEntry[] entries = menu.getMenuEntries();
+		if (reorderNylocasAttackEntries(entries, role))
+		{
+			menu.setMenuEntries(entries);
+			client.setMenuEntries(entries);
 		}
 	}
 
@@ -411,37 +1019,156 @@ public class TobHelperPlugin extends Plugin
 			ATTACK_CD_XARPUS_TICKS);
 	}
 
+	/**
+	 * First stand after grave: {@code -2} off, {@code -1} inactive, else {@code 9} down to {@code 0} over
+	 * {@link #XARPUS_POST_GRAVE_STAND_DISPLAY_TICKS} ticks after {@link AnimationID#TOB_XARPUS_FLY_UP} (start tick set in
+	 * {@link #onGameTick} when the animation is first seen).
+	 */
+	static int getXarpusPostGraveStandCountdownDisplay()
+	{
+		if (pluginInstance == null || !pluginInstance.config.xarpusPostGraveStandCountdown())
+		{
+			return -2;
+		}
+		if (pluginInstance.xarpusPostGraveStandStartTick < 0)
+		{
+			return -1;
+		}
+		int elapsed = pluginInstance.client.getTickCount() - pluginInstance.xarpusPostGraveStandStartTick;
+		if (elapsed < 0 || elapsed >= XARPUS_POST_GRAVE_STAND_DISPLAY_TICKS)
+		{
+			return -1;
+		}
+		return XARPUS_POST_GRAVE_STAND_DISPLAY_TICKS - 1 - elapsed;
+	}
+
+	/**
+	 * Phase 3: {@code -2} off, {@code -1} hidden or expired, else {@code 7} down to {@code 0} over 8 ticks from screech or
+	 * orientation change (cycle start is anchored to the next game tick so the first shown value is {@code 7}).
+	 */
+	static int getXarpusP3RotationCountdownDisplay()
+	{
+		if (pluginInstance == null || !pluginInstance.config.xarpusPhase3RotationCountdown())
+		{
+			return -2;
+		}
+		if (!pluginInstance.xarpusP3RotationActive || pluginInstance.xarpusP3RotationCycleStartTick < 0)
+		{
+			return -1;
+		}
+		int elapsed = pluginInstance.client.getTickCount() - pluginInstance.xarpusP3RotationCycleStartTick;
+		if (elapsed < 0 || elapsed >= XARPUS_P3_ROTATION_CYCLE_TICKS)
+		{
+			return -1;
+		}
+		return (XARPUS_P3_ROTATION_CYCLE_TICKS - 1) - elapsed;
+	}
+
+	static int getVerzikPhase2AttackCountdownDisplay()
+	{
+		return attackCountdownDisplay(
+			pluginInstance != null && pluginInstance.config.verzikPhase2AttackCountdown(),
+			pluginInstance == null ? -1 : pluginInstance.verzikP2AttackSyncTick,
+			ATTACK_CD_VERZIK_P2_TICKS);
+	}
+
 	static int getVerzikPhase3AttackCountdownDisplay()
 	{
 		if (pluginInstance == null || !pluginInstance.config.verzikPhase3AttackCountdown())
 		{
 			return -2;
 		}
-		if (pluginInstance.verzikP3AttackSyncTick < 0)
+		NPC verzik = findVerzikPhase3Npc(pluginInstance.client);
+		if (verzik == null)
 		{
 			return -1;
 		}
-		int cycle = ATTACK_CD_VERZIK_P3_TICKS;
-		NPC verzik = findVerzikPhase3Npc(pluginInstance.client);
-		if (verzik != null && isNpcHpPercentStrictlyBelow(verzik, 20.0))
+		int anim = verzik.getAnimation();
+		if (isVerzikPhase3SpecialPhaseAnimation(anim))
 		{
-			cycle = ATTACK_CD_VERZIK_P3_ENRAGE_TICKS;
+			return -1;
 		}
-		return attackCountdownDisplay(true, pluginInstance.verzikP3AttackSyncTick, cycle);
+		if (pluginInstance.verzikP3PostWebIdleStartTick >= 0)
+		{
+			int elapsed = pluginInstance.client.getTickCount() - pluginInstance.verzikP3PostWebIdleStartTick;
+			if (elapsed >= 0 && elapsed < VERZIK_P3_POST_SPECIAL_PHASE_FOLLOW_COUNTDOWN_TICKS)
+			{
+				return 10 - elapsed;
+			}
+		}
+		if (pluginInstance.verzikP3AttackSyncTick >= 0)
+		{
+			int cycle = ATTACK_CD_VERZIK_P3_TICKS;
+			if (isNpcHpPercentStrictlyBelow(verzik, 20.0))
+			{
+				cycle = ATTACK_CD_VERZIK_P3_ENRAGE_TICKS;
+			}
+			return attackCountdownDisplay(true, pluginInstance.verzikP3AttackSyncTick, cycle);
+		}
+		if (pluginInstance.verzikP3PreFirstAttackIdleStartTick >= 0)
+		{
+			int elapsed = pluginInstance.client.getTickCount() - pluginInstance.verzikP3PreFirstAttackIdleStartTick;
+			if (elapsed >= 0 && elapsed < VERZIK_P3_PRE_FIRST_ATTACK_COUNTDOWN_TICKS)
+			{
+				return (VERZIK_P3_PRE_FIRST_ATTACK_COUNTDOWN_TICKS - 1) - elapsed;
+			}
+		}
+		return -1;
 	}
 
-	/** Blood (8091) and special (8092) — both reset the 6-tick loop if the countdown drifts. */
+	/**
+	 * Yellow / powerblast phase: {@code -2} off, {@code -1} inactive, else {@code 14} down to {@code 0} over
+	 * {@link #VERZIK_P3_YELLOW_COUNTDOWN_TICKS} ticks from {@link AnimationID#VERZIK_PHASE3_ATTACK_POWERBLAST} start.
+	 */
+	static int getVerzikPhase3YellowCountdownDisplay()
+	{
+		if (pluginInstance == null || !pluginInstance.config.verzikPhase3YellowTickCounter())
+		{
+			return -2;
+		}
+		if (pluginInstance.verzikP3YellowCountdownStartTick < 0)
+		{
+			return -1;
+		}
+		int elapsed = pluginInstance.client.getTickCount() - pluginInstance.verzikP3YellowCountdownStartTick;
+		if (elapsed < 0 || elapsed >= VERZIK_P3_YELLOW_COUNTDOWN_TICKS)
+		{
+			return -1;
+		}
+		return VERZIK_P3_YELLOW_COUNTDOWN_TICKS - 1 - elapsed;
+	}
+
+	/** Blood (8091) and special (8092) — both reset the 10-tick loop if the countdown drifts. */
 	private static boolean isMaidenAttackCountdownSyncAnimation(int anim)
 	{
 		return anim == AnimationID.MAIDEN_ATTACK_BLOOD || anim == AnimationID.MAIDEN_ATTACK_SPECIAL;
 	}
 
-	private static boolean isVerzikPhase3AttackAnimation(int anim)
+	private static boolean isVerzikPhase2AttackAnimation(int anim)
+	{
+		return anim == AnimationID.VERZIK_PHASE2_ATTACK_MAGIC
+			|| anim == AnimationID.VERZIK_PHASE2_LIGHTNING_SPOT
+			|| anim == AnimationID.VERZIK_PHASE2_ATTACK_MELEE;
+	}
+
+	/**
+	 * Web spin (8127) or yellow phase (8126, {@link AnimationID#VERZIK_PHASE3_ATTACK_POWERBLAST}): hide the attack counter
+	 * and use {@link #updateVerzikP3WebPhaseAndPostWebIdle} for the follow-up {@code 10…0} countdown.
+	 */
+	private static boolean isVerzikPhase3SpecialPhaseAnimation(int anim)
+	{
+		return anim == AnimationID.VERZIK_PHASE3_ATTACK_WEBSPIN
+			|| anim == AnimationID.VERZIK_PHASE3_ATTACK_POWERBLAST;
+	}
+
+	/**
+	 * Animations that sync the normal 7/5-tick phase-3 attack loop — excludes yellow phase and web (handled separately).
+	 */
+	private static boolean isVerzikPhase3AttackSyncAnimation(int anim)
 	{
 		return anim == AnimationID.VERZIK_PHASE3_ATTACK_MELEE
 			|| anim == AnimationID.VERZIK_PHASE3_ATTACK_MAGIC
-			|| anim == AnimationID.VERZIK_PHASE3_ATTACK_RANGED
-			|| anim == AnimationID.VERZIK_PHASE3_ATTACK_POWERBLAST;
+			|| anim == AnimationID.VERZIK_PHASE3_ATTACK_RANGED;
 	}
 
 	/**
@@ -478,6 +1205,28 @@ public class TobHelperPlugin extends Plugin
 		return pluginInstance == null ? null : pluginInstance.verzikHullHighlightColor;
 	}
 
+	private static boolean isMaidenAttackHullHighlightActive()
+	{
+		if (pluginInstance == null || pluginInstance.maidenHullHighlightUntilTick < 0)
+		{
+			return false;
+		}
+		return pluginInstance.client.getTickCount() < pluginInstance.maidenHullHighlightUntilTick;
+	}
+
+	static Color getMaidenAttackHullHighlightColor()
+	{
+		if (pluginInstance == null || !isMaidenAttackHullHighlightActive())
+		{
+			return null;
+		}
+		if (pluginInstance.maidenHullHighlightAttackAnim == AnimationID.MAIDEN_ATTACK_SPECIAL)
+		{
+			return pluginInstance.config.maidenAttackHullTornadoColor();
+		}
+		return pluginInstance.config.maidenAttackHullBloodColor();
+	}
+
 	/**
 	 * @return true when NPC HP from ratio/scale is strictly below {@code percentThreshold}, or false if unknown.
 	 */
@@ -498,9 +1247,46 @@ public class TobHelperPlugin extends Plugin
 		{
 			return null;
 		}
-		for (NPC n : client.getNpcs())
+		return findMaidenCombatNpcInWorldView(client.getTopLevelWorldView());
+	}
+
+	private static NPC findMaidenCombatNpcInWorldView(WorldView wv)
+	{
+		if (wv == null)
+		{
+			return null;
+		}
+		for (NPC n : wv.npcs())
 		{
 			if (n != null && isMaidenNpc(n.getId()))
+			{
+				return n;
+			}
+		}
+		for (WorldEntity we : wv.worldEntities())
+		{
+			WorldView sub = we.getWorldView();
+			if (sub != null)
+			{
+				NPC found = findMaidenCombatNpcInWorldView(sub);
+				if (found != null)
+				{
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	static NPC findVerzikPhase2Npc(Client client)
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return null;
+		}
+		for (NPC n : client.getNpcs())
+		{
+			if (n != null && isVerzikPhase2NpcId(n.getId()))
 			{
 				return n;
 			}
@@ -522,6 +1308,11 @@ public class TobHelperPlugin extends Plugin
 			}
 		}
 		return null;
+	}
+
+	private static boolean isVerzikPhase2NpcId(int id)
+	{
+		return id == VERZIK_PHASE2 || id == VERZIK_PHASE2_STORY || id == VERZIK_PHASE2_HARD;
 	}
 
 	private static boolean isVerzikPhase3NpcId(int id)
@@ -550,10 +1341,269 @@ public class TobHelperPlugin extends Plugin
 		return id == TOB_XARPUS_COMBAT || id == TOB_XARPUS_COMBAT_STORY || id == TOB_XARPUS_COMBAT_HARD;
 	}
 
+	static NPC findSotetsegCombatNpc(Client client)
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return null;
+		}
+		NPC n = findSotetsegCombatNpcInWorldView(client.getTopLevelWorldView());
+		if (n != null)
+		{
+			return n;
+		}
+		Player local = client.getLocalPlayer();
+		if (local != null)
+		{
+			WorldView wv = local.getWorldView();
+			if (wv != null)
+			{
+				n = findSotetsegCombatNpcInWorldView(wv);
+				if (n != null)
+				{
+					return n;
+				}
+			}
+		}
+		return null;
+	}
+
+	private static NPC findSotetsegCombatNpcInWorldView(WorldView wv)
+	{
+		if (wv == null)
+		{
+			return null;
+		}
+		for (NPC n : wv.npcs())
+		{
+			if (n != null && isSotetsegCombatNpcId(n.getId()) && !n.isDead())
+			{
+				return n;
+			}
+		}
+		for (WorldEntity we : wv.worldEntities())
+		{
+			WorldView sub = we.getWorldView();
+			if (sub != null)
+			{
+				NPC found = findSotetsegCombatNpcInWorldView(sub);
+				if (found != null)
+				{
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	private static boolean isSotetsegCombatNpcId(int id)
+	{
+		return id == TOB_SOTETSEG_COMBAT || id == TOB_SOTETSEG_COMBAT_STORY || id == TOB_SOTETSEG_COMBAT_HARD;
+	}
+
+	/**
+	 * Remaining magic orbs until the large shared ball: {@code -2} feature off, else {@code 0}–{@link #SOTETSEG_MAGIC_ORB_START}.
+	 */
+	static int getSotetsegMagicOrbCountdownDisplay()
+	{
+		if (pluginInstance == null || !pluginInstance.config.sotetsegOrbCounter())
+		{
+			return -2;
+		}
+		return pluginInstance.sotetsegMagicOrbRemaining;
+	}
+
+	/**
+	 * True while any Xarpus encounter NPC exists in the scene (feeding, combat, cutscenes, etc.).
+	 */
+	static boolean isXarpusEncounterActive(Client client)
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return false;
+		}
+		for (NPC n : client.getNpcs())
+		{
+			if (n != null && isXarpusEncounterNpcId(n.getId()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isXarpusEncounterNpcId(int id)
+	{
+		return id == TOB_XARPUS_STATIC || id == TOB_XARPUS_FEEDING || id == TOB_XARPUS_COMBAT || id == XARPUS_DEATH
+			|| id == TOB_XARPUS_STATIC_STORY || id == TOB_XARPUS_FEEDING_STORY || id == TOB_XARPUS_COMBAT_STORY || id == XARPUS_DEATH_STORY
+			|| id == TOB_XARPUS_STATIC_HARD || id == TOB_XARPUS_FEEDING_HARD || id == TOB_XARPUS_COMBAT_HARD || id == XARPUS_DEATH_HARD;
+	}
+
+	/**
+	 * Hides the attack counter during web spin and yellow phase; when either ends and she goes idle ({@code -1}),
+	 * starts {@link #verzikP3PostWebIdleStartTick} for a {@code 10…0} countdown until the attack cycle resumes.
+	 */
+	private void updateVerzikP3WebPhaseAndPostWebIdle()
+	{
+		if (!config.verzikPhase3AttackCountdown())
+		{
+			return;
+		}
+		NPC p3 = findVerzikPhase3Npc(client);
+		if (p3 == null)
+		{
+			verzikP3PostWebIdleStartTick = -1;
+			verzikP3PreviousAnimation = -2;
+			verzikP3GreenOrbProjectileDedupe.clear();
+			return;
+		}
+		int tick = client.getTickCount();
+		int cur = p3.getAnimation();
+		if (isVerzikPhase3SpecialPhaseAnimation(cur))
+		{
+			verzikP3PostWebIdleStartTick = -1;
+		}
+		else if (isVerzikPhase3SpecialPhaseAnimation(verzikP3PreviousAnimation) && cur == -1)
+		{
+			verzikP3PostWebIdleStartTick = tick;
+		}
+		if (verzikP3PostWebIdleStartTick >= 0)
+		{
+			int elapsed = tick - verzikP3PostWebIdleStartTick;
+			if (elapsed >= VERZIK_P3_POST_SPECIAL_PHASE_FOLLOW_COUNTDOWN_TICKS)
+			{
+				verzikP3PostWebIdleStartTick = -1;
+			}
+		}
+		verzikP3PreviousAnimation = cur;
+	}
+
+	/**
+	 * After P2 ends, phase-3 Verzik may briefly use a transform animation; once she is idle ({@code -1}) and we have not
+	 * yet seen a P3 attack animation, anchor {@link #verzikP3PreFirstAttackIdleStartTick} for the 5→0 pre-first-attack
+	 * countdown.
+	 */
+	private void updateVerzikP3PreFirstAttackIdleStart()
+	{
+		if (!config.verzikPhase3AttackCountdown())
+		{
+			return;
+		}
+		NPC p3 = findVerzikPhase3Npc(client);
+		if (p3 == null)
+		{
+			verzikP3PreFirstAttackIdleStartTick = -1;
+			return;
+		}
+		if (verzikP3AttackSyncTick >= 0)
+		{
+			verzikP3PreFirstAttackIdleStartTick = -1;
+			return;
+		}
+		if (p3.getAnimation() != -1)
+		{
+			return;
+		}
+		if (verzikP3PreFirstAttackIdleStartTick < 0)
+		{
+			verzikP3PreFirstAttackIdleStartTick = client.getTickCount();
+		}
+	}
+
+	/**
+	 * On rising edge of {@link AnimationID#VERZIK_PHASE3_ATTACK_POWERBLAST}, start {@link #verzikP3YellowCountdownStartTick}
+	 * (next tick = elapsed 0 → 14, matching overlay timing).
+	 */
+	private void updateVerzikP3YellowCountdown()
+	{
+		if (!config.verzikPhase3YellowTickCounter())
+		{
+			verzikP3YellowCountdownStartTick = -1;
+			verzikP3YellowEdgePrevAnim = -2;
+			return;
+		}
+		NPC p3 = findVerzikPhase3Npc(client);
+		if (p3 == null)
+		{
+			verzikP3YellowCountdownStartTick = -1;
+			verzikP3YellowEdgePrevAnim = -2;
+			return;
+		}
+		int anim = p3.getAnimation();
+		int tick = client.getTickCount();
+		if (verzikP3YellowEdgePrevAnim != AnimationID.VERZIK_PHASE3_ATTACK_POWERBLAST
+			&& anim == AnimationID.VERZIK_PHASE3_ATTACK_POWERBLAST)
+		{
+			verzikP3YellowCountdownStartTick = tick + 1;
+		}
+		verzikP3YellowEdgePrevAnim = anim;
+		if (verzikP3YellowCountdownStartTick >= 0)
+		{
+			int elapsed = tick - verzikP3YellowCountdownStartTick;
+			if (elapsed >= VERZIK_P3_YELLOW_COUNTDOWN_TICKS)
+			{
+				verzikP3YellowCountdownStartTick = -1;
+			}
+		}
+	}
+
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
-		if (!config.maidenCrabFreezeFlash() || client.getGameState() != GameState.LOGGED_IN)
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		updateMaidenDefeatedGateForBloatRoomDetection();
+		updateBloatRoomTerrainStability();
+		NPC xarpusNpc = findXarpusCombatNpc(client);
+		if (xarpusNpc == null)
+		{
+			xarpusPostGraveStandStartTick = -1;
+			xarpusPostGraveStandCountdownConsumed = false;
+			xarpusPostGravePrevAnim = Integer.MIN_VALUE;
+			resetXarpusPhase3RotationState();
+		}
+		else
+		{
+			int xAnim = xarpusNpc.getAnimation();
+			if (config.xarpusPostGraveStandCountdown() && !xarpusPostGraveStandCountdownConsumed
+				&& xarpusPostGravePrevAnim != AnimationID.TOB_XARPUS_FLY_UP && xAnim == AnimationID.TOB_XARPUS_FLY_UP)
+			{
+				xarpusPostGraveStandStartTick = client.getTickCount();
+			}
+			xarpusPostGravePrevAnim = xAnim;
+		}
+		if (xarpusNpc != null && xarpusPostGraveStandStartTick >= 0)
+		{
+			int elapsed = client.getTickCount() - xarpusPostGraveStandStartTick;
+			if (elapsed >= XARPUS_POST_GRAVE_STAND_DISPLAY_TICKS)
+			{
+				xarpusPostGraveStandStartTick = -1;
+				xarpusPostGraveStandCountdownConsumed = true;
+			}
+		}
+		if (xarpusNpc != null)
+		{
+			updateXarpusPhase3RotationCountdown(xarpusNpc);
+		}
+		if (config.bloatWalkCountdown() && !isPlayerInBloatWalkCountdownScope(client))
+		{
+			resetBloatWalkCountdownState();
+		}
+		updateVerzikP3WebPhaseAndPostWebIdle();
+		updateVerzikP3PreFirstAttackIdleStart();
+		updateVerzikP3YellowCountdown();
+
+		if (config.sotetsegOrbCounter())
+		{
+			for (Projectile pr : client.getProjectiles())
+			{
+				processSotetsegOrbProjectile(pr);
+			}
+		}
+
+		if (!config.maidenCrabFreezeFlash())
 		{
 			return;
 		}
@@ -729,12 +1779,87 @@ public class TobHelperPlugin extends Plugin
 			return;
 		}
 
-		if (!playerIsNearBloatRoomTerrain(scene, player))
+		if (shouldSuppressBloatRoomEffects() || !isBloatRoomTerrainStable())
 		{
 			return;
 		}
 
 		client.setSkyboxColor(config.bloatSkyboxColor().getRGB());
+	}
+
+	private void updateBloatRoomTerrainStability()
+	{
+		Player local = client.getLocalPlayer();
+		if (local == null)
+		{
+			bloatRoomTerrainRawStreak = 0;
+			return;
+		}
+		WorldView wv = client.getTopLevelWorldView();
+		if (wv == null)
+		{
+			bloatRoomTerrainRawStreak = 0;
+			return;
+		}
+		Scene scene = wv.getScene();
+		if (scene == null)
+		{
+			bloatRoomTerrainRawStreak = 0;
+			return;
+		}
+		if (shouldSuppressBloatRoomEffects())
+		{
+			bloatRoomTerrainRawStreak = 0;
+			return;
+		}
+		if (playerIsNearBloatRoomTerrain(scene, local))
+		{
+			bloatRoomTerrainRawStreak++;
+		}
+		else
+		{
+			bloatRoomTerrainRawStreak = 0;
+		}
+	}
+
+	private boolean isBloatRoomTerrainStable()
+	{
+		return bloatRoomTerrainRawStreak >= BLOAT_ROOM_TERRAIN_STABLE_STREAK;
+	}
+
+	/**
+	 * Bloat-room visuals: off until Maiden is defeated this instance; also suppressed while instance chunks settle after load.
+	 */
+	private boolean shouldSuppressBloatRoomEffects()
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return true;
+		}
+		if (bloatTerrainSuppressUntilTick >= 0 && client.getTickCount() < bloatTerrainSuppressUntilTick)
+		{
+			return true;
+		}
+		return !maidenDefeatedAllowBloatRoomDetection;
+	}
+
+	/**
+	 * Sets {@link #maidenDefeatedAllowBloatRoomDetection} from Maiden combat NPC state; resets when not in an instance.
+	 */
+	private void updateMaidenDefeatedGateForBloatRoomDetection()
+	{
+		WorldView wv = client.getTopLevelWorldView();
+		Scene scene = wv != null ? wv.getScene() : null;
+		if (scene == null || !scene.isInstance())
+		{
+			maidenDefeatedAllowBloatRoomDetection = false;
+			return;
+		}
+		NPC maiden = findMaidenCombatNpc(client);
+		if (maiden != null)
+		{
+			maidenDefeatedAllowBloatRoomDetection = maiden.isDead();
+		}
 	}
 
 	/**
@@ -743,6 +1868,10 @@ public class TobHelperPlugin extends Plugin
 	 */
 	private static boolean playerIsNearBloatRoomTerrain(Scene scene, Player player)
 	{
+		if (!scene.isInstance())
+		{
+			return false;
+		}
 		if (playerIsNearBloatTemplateTerrain(scene, player))
 		{
 			return true;
@@ -841,6 +1970,10 @@ public class TobHelperPlugin extends Plugin
 
 	private static boolean isBloatTemplateTile(Scene scene, Tile tile)
 	{
+		if (!scene.isInstance())
+		{
+			return false;
+		}
 		int tr = getTemplateRegionForTile(scene, tile);
 		for (int id : BLOAT_TEMPLATE_REGION_IDS)
 		{
@@ -907,7 +2040,12 @@ public class TobHelperPlugin extends Plugin
 			return false;
 		}
 		Scene scene = wv.getScene();
-		return scene != null && playerFeetOnBloatArenaCombatTile(scene, local);
+		if (scene == null || !playerFeetOnBloatArenaCombatTile(scene, local))
+		{
+			return false;
+		}
+		return pluginInstance != null && !pluginInstance.shouldSuppressBloatRoomEffects()
+			&& pluginInstance.isBloatRoomTerrainStable();
 	}
 
 	static boolean shouldShowBloatSalveWarning(Client client)
@@ -928,32 +2066,154 @@ public class TobHelperPlugin extends Plugin
 		return id == TOB_BLOAT || id == TOB_BLOAT_STORY || id == TOB_BLOAT_HARD;
 	}
 
-	private static boolean isPestilentBloatAlive(Client client)
+	private void resetBloatWalkCountdownState()
 	{
-		for (NPC n : client.getNpcs())
+		bloatLastAnim = -1;
+		bloatInDownAnimation = false;
+		bloatDownStartTick = -1;
+		bloatWalkSegmentAnchorTick = -1;
+		bloatCompletedFirstWakeFromDown = false;
+	}
+
+	/** True while Bloat is alive or the player is near the Bloat room (keeps timers from resetting if checks flap). */
+	private static boolean isPlayerInBloatWalkCountdownScope(Client client)
+	{
+		if (findPestilentBloatNpc(client) != null)
+		{
+			return true;
+		}
+		return isPlayerNearBloatRoom(client);
+	}
+
+	private void processBloatWalkAnimation(int prev, int cur, int tick)
+	{
+		final int sleep = AnimationID.TOB_BLOAT_SLEEP;
+		if (cur == sleep && prev != sleep)
+		{
+			bloatInDownAnimation = true;
+			bloatDownStartTick = tick;
+		}
+		if (prev == sleep && cur != sleep)
+		{
+			bloatInDownAnimation = false;
+			bloatDownStartTick = -1;
+			bloatWalkSegmentAnchorTick = tick;
+			bloatCompletedFirstWakeFromDown = true;
+		}
+	}
+
+	/**
+	 * Down-phase remaining ticks while sleeping, else walk segment counter (33→0, then red 1…12). {@code null} if hidden.
+	 */
+	static String getBloatWalkCountdownLabel(NPC bloat)
+	{
+		if (pluginInstance == null || !pluginInstance.config.bloatWalkCountdown() || bloat == null)
+		{
+			return null;
+		}
+		int now = pluginInstance.client.getTickCount();
+		TobHelperPlugin p = pluginInstance;
+		if (bloat.getAnimation() == AnimationID.TOB_BLOAT_SLEEP && p.bloatDownStartTick >= 0)
+		{
+			int rem = BLOAT_DOWN_DURATION_TICKS - (now - p.bloatDownStartTick);
+			return Integer.toString(Math.max(0, rem));
+		}
+		if (!p.bloatCompletedFirstWakeFromDown || p.bloatWalkSegmentAnchorTick < 0)
+		{
+			return null;
+		}
+		int el = now - p.bloatWalkSegmentAnchorTick;
+		return bloatWalkCountdownTextFromWalkElapsed(el);
+	}
+
+	static Color getBloatWalkCountdownColor(NPC bloat)
+	{
+		if (pluginInstance == null || !pluginInstance.config.bloatWalkCountdown() || bloat == null)
+		{
+			return null;
+		}
+		int now = pluginInstance.client.getTickCount();
+		TobHelperPlugin p = pluginInstance;
+		if (bloat.getAnimation() == AnimationID.TOB_BLOAT_SLEEP && p.bloatDownStartTick >= 0)
+		{
+			return BLOAT_COUNTDOWN_PEACH;
+		}
+		if (!p.bloatCompletedFirstWakeFromDown || p.bloatWalkSegmentAnchorTick < 0)
+		{
+			return null;
+		}
+		int el = now - p.bloatWalkSegmentAnchorTick;
+		if (el >= BLOAT_WALK_PRE_ZERO_TICKS)
+		{
+			return Color.RED;
+		}
+		return BLOAT_COUNTDOWN_PEACH;
+	}
+
+	private static String bloatWalkCountdownTextFromWalkElapsed(int el)
+	{
+		if (el < 0)
+		{
+			return null;
+		}
+		if (el <= BLOAT_WALK_PRE_ZERO_TICKS)
+		{
+			return Integer.toString(BLOAT_WALK_PRE_ZERO_TICKS - el);
+		}
+		int post = el - BLOAT_WALK_PRE_ZERO_TICKS;
+		if (post <= BLOAT_WALK_POST_ZERO_COUNT_UP)
+		{
+			return Integer.toString(post);
+		}
+		return null;
+	}
+
+	static NPC findPestilentBloatNpc(Client client)
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return null;
+		}
+		return findPestilentBloatNpcInWorldView(client.getTopLevelWorldView());
+	}
+
+	private static NPC findPestilentBloatNpcInWorldView(WorldView wv)
+	{
+		if (wv == null)
+		{
+			return null;
+		}
+		for (NPC n : wv.npcs())
 		{
 			if (n != null && isPestilentBloatNpcId(n.getId()) && !n.isDead())
 			{
-				return true;
+				return n;
 			}
 		}
-		return false;
+		for (WorldEntity we : wv.worldEntities())
+		{
+			WorldView sub = we.getWorldView();
+			if (sub != null)
+			{
+				NPC found = findPestilentBloatNpcInWorldView(sub);
+				if (found != null)
+				{
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	private static boolean isPestilentBloatAlive(Client client)
+	{
+		return findPestilentBloatNpc(client) != null;
 	}
 
 	static boolean isPlayerNearBloatRoom(Client client)
 	{
-		Player local = client.getLocalPlayer();
-		if (local == null)
-		{
-			return false;
-		}
-		WorldView wv = client.getTopLevelWorldView();
-		if (wv == null)
-		{
-			return false;
-		}
-		Scene scene = wv.getScene();
-		return scene != null && playerIsNearBloatRoomTerrain(scene, local);
+		return pluginInstance != null && pluginInstance.isBloatRoomTerrainStable()
+			&& !pluginInstance.shouldSuppressBloatRoomEffects();
 	}
 
 	static boolean isWearingSalveAmulet(Client client)
@@ -983,6 +2243,49 @@ public class TobHelperPlugin extends Plugin
 			default:
 				return false;
 		}
+	}
+
+	private void resetXarpusPhase3RotationState()
+	{
+		xarpusP3RotationActive = false;
+		xarpusP3RotationCycleStartTick = -1;
+		xarpusP3LastOrientation = -1;
+	}
+
+	private void updateXarpusPhase3RotationCountdown(NPC xarpus)
+	{
+		if (!config.xarpusPhase3RotationCountdown())
+		{
+			return;
+		}
+		int tick = client.getTickCount();
+		if (!xarpusP3RotationActive)
+		{
+			String oh = xarpus.getOverheadText();
+			if (oh != null && isXarpusScreechOverhead(oh))
+			{
+				xarpusP3RotationActive = true;
+				// Next tick = elapsed 0 → 7 (overlay often runs after GameTick; anchoring to tick+1 avoids skipping 7).
+				xarpusP3RotationCycleStartTick = tick + 1;
+				xarpusP3LastOrientation = xarpus.getOrientation();
+			}
+			return;
+		}
+		int o = xarpus.getOrientation();
+		if (xarpusP3LastOrientation != -1 && o != xarpusP3LastOrientation)
+		{
+			xarpusP3RotationCycleStartTick = tick + 1;
+		}
+		xarpusP3LastOrientation = o;
+	}
+
+	private static boolean isXarpusScreechOverhead(String raw)
+	{
+		if (raw == null || raw.isEmpty())
+		{
+			return false;
+		}
+		return Text.removeTags(raw).toLowerCase().contains("scree");
 	}
 
 	/**
